@@ -15,6 +15,15 @@ const MAIN = [
   { icon: 'play', name: 'Soita' },
 ];
 const HOLD_MS = 900;
+// Smooth Speed: säädin -2…2, loukut (snap) normaaliin, pysähdykseen ja taaksepäin normaaliin
+const SPEED_DETENTS = [-1, 0, 1];
+const SPEED_SNAP = 0.06;
+
+/** Nopeus luettavaksi: 1.00×, ◀ 0.50× (taaksepäin), ■ (pysähdyksissä). */
+export function formatSpeed(v) {
+  if (Math.abs(v) < 0.005) return '■ 0×';
+  return (v < 0 ? '◀ ' : '') + Math.abs(v).toFixed(2) + '×';
+}
 
 function iconButton(cls, name, iconName, extra = '') {
   return `<button class="${cls}" aria-label="${name}" title="${name}">${extra}${icons[iconName]}</button>`;
@@ -25,7 +34,8 @@ export class TrackView {
     this.i = i;
     this.engine = engine;
     this.onLocked = onLocked;
-    this.params = { vol: 0.8, pan: 0, mute: false, solo: false, layers: 0.92, sync: true };
+    // smooth: Smooth Speed -modifier käytössä (näyttää säätimen); speed = nopeus
+    this.params = { vol: 0.8, pan: 0, mute: false, solo: false, layers: 0.92, sync: true, smooth: false, speed: 1 };
     this.lastKey = '';
     this.locked = false;
     this.size = { w: 0, h: 0, dpr: 1 };
@@ -43,6 +53,16 @@ export class TrackView {
         <span class="t-meta"></span>
       </header>
       <div class="t-wave"><canvas aria-hidden="true"></canvas></div>
+      <div class="t-mod" hidden>
+        ${iconButton('b-sm mod-reset', 'Smooth Speed – palauta normaali nopeus', 'speed')}
+        <div class="spd">
+          <input class="spd-in" type="range" min="-2" max="2" step="0.01" value="1"
+            aria-label="Nopeus: vasen = taaksepäin, keskellä pysähdys, oikea = eteenpäin"
+            title="Nopeus: vasen = taaksepäin, keskellä pysähdys, oikea = eteenpäin. Kaksoisnapautus palauttaa 1×.">
+          <div class="spd-ticks" aria-hidden="true"><span>2</span><span>1</span><span>0</span><span>1</span><span>2</span></div>
+        </div>
+        <output class="spd-val" aria-live="off">1.00×</output>
+      </div>
       <div class="t-ctrl">
         <div class="t-main">
           ${iconButton('b-main', 'Nauhoita', 'rec')}
@@ -88,6 +108,8 @@ export class TrackView {
     this.volEl.addEventListener('input', () => this.set('vol', parseFloat(this.volEl.value)));
     $('.t-more').addEventListener('click', () => onOpen(i));
 
+    this.setupSpeed();
+
     new ResizeObserver(() => this.resize()).observe($('.t-wave'));
     this.setupHold($('.t-wave'));
   }
@@ -116,6 +138,35 @@ export class TrackView {
     wave.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
+  // Smooth Speed: keskeltä jaettu liuku. Vasen puoli = taaksepäin, keskellä pysähdys,
+  // oikea = eteenpäin, päädyt = tuplanopeus. Loukut 1×, 0 ja -1× kohdalla;
+  // kaksoisnapautus tai kuvake palauttaa normaalin nopeuden.
+  setupSpeed() {
+    const $ = (s) => this.el.querySelector(s);
+    this.modEl = $('.t-mod');
+    this.spdIn = $('.spd-in');
+    this.spdVal = $('.spd-val');
+    this.spdShown = null;
+    this.spdIn.addEventListener('input', () => {
+      let v = parseFloat(this.spdIn.value);
+      for (const d of SPEED_DETENTS) if (Math.abs(v - d) < SPEED_SNAP) v = d;
+      this.set('speed', v);
+    });
+    this.spdIn.addEventListener('dblclick', () => this.set('speed', 1));
+    $('.mod-reset').addEventListener('click', () => this.set('speed', 1));
+  }
+
+  /** Säätimen ulkoasu: täyttö keskeltä nykyiseen arvoon, taaksepäin eri värillä. */
+  renderSpeed(v) {
+    const p = (v + 2) / 4 * 100;
+    const el = this.modEl;
+    el.style.setProperty('--lo', Math.min(50, p) + '%');
+    el.style.setProperty('--hi', Math.max(50, p) + '%');
+    el.classList.toggle('rev', v < 0);
+    el.classList.toggle('off', v === 1);
+    if (document.activeElement !== this.spdIn || parseFloat(this.spdIn.value) !== v) this.spdIn.value = v;
+  }
+
   // Stop laukeaa heti. Pohjassa pitäminen ~1 s tyhjentää raidan.
   setupStop() {
     const btn = this.stopBtn;
@@ -136,14 +187,25 @@ export class TrackView {
   }
 
   set(key, value) {
+    if (key === 'smooth') {
+      // Modifier pois = ohitus: raita palaa normaaliin nopeuteen.
+      this.params.smooth = !!value;
+      this.modEl.hidden = !value;
+      if (!value) this.set('speed', 1);
+      else this.renderSpeed(this.params.speed);
+      return;
+    }
     this.params[key] = value;
     this.engine.setParam(this.i, key, value);
+    if (key === 'speed') this.renderSpeed(value);
     if (key === 'vol') this.volEl.value = value;
     if (key === 'mute') { this.muteBtn.classList.toggle('on', value); this.muteBtn.setAttribute('aria-pressed', String(value)); }
     if (key === 'solo') { this.soloBtn.classList.toggle('on', value); this.soloBtn.setAttribute('aria-pressed', String(value)); }
   }
 
   applyParams(p) {
+    // Tallennettu sessio ei tunne smooth-lippua: muu kuin normaali nopeus avaa säätimen.
+    if (p.smooth === undefined && p.speed !== undefined) p = { ...p, smooth: p.speed !== 1 };
     for (const k of Object.keys(this.params)) if (p[k] !== undefined) this.set(k, p[k]);
     this.set('sync', true); // raita 2 seuraa aina raidan 1 pituutta
   }
@@ -188,6 +250,13 @@ export class TrackView {
     } else if (this.i === 0 && !master) {
       // määrittää loopin; kiinteä pituus näytetään tahteina
       meta = eng.met && eng.met.bars ? `${icons.grid}<b>${eng.met.bars}</b>` : icons.loop;
+    }
+
+    // Smooth Speed: lukema näyttää toteutuvan nopeuden, joten liukuma näkyy.
+    if (this.params.smooth) {
+      const sp = t.sp != null ? t.sp : this.params.speed;
+      const txt = formatSpeed(Math.abs(sp - this.params.speed) < 0.005 ? this.params.speed : sp);
+      if (txt !== this.spdShown) { this.spdShown = txt; this.spdVal.textContent = txt; }
     }
 
     const statusIcon = this.locked ? 'lock' : STATUS_ICON[t.s];

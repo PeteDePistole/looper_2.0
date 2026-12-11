@@ -38,6 +38,7 @@ Päänäkymässä ei ole näkyvää tekstiä, vain kuvakkeita ja lukuja. Sivupan
 | ↶ ↷ | Kumoa / palauta kerros (3 kerrosta) |
 | Kaiutin + × / maalitaulu | Mykistä / soolo |
 | Aallon painaminen | Vain painetut loopit kuuluvat niin kauan kuin aalto on pohjassa (useita voi painaa yhtä aikaa) |
+| Mittari + liuku (aallon alla) | **Smooth Speed** (kytketään raidan asetuksista, toistaiseksi vain raidalla 1). Vasen puoli = taaksepäin, keskellä pysähdys, oikea = eteenpäin, päädyt = tuplanopeus. Nopeus ja sävelkorkeus liukuvat kuin nauhurissa. Liuku napsahtaa kohtiin 1×, 0 ja −1×. Kaksoisnapautus tai mittarikuvake palauttaa 1×. Dubbaus kirjoittaa siihen kohtaan, jota kuulet. Kun palaat 1×:aan, loop jatkaa siitä kohdasta, johon se ehti. |
 | ••• | Raidan Layers, voimakkuus, pan, tyhjennys ja poisto (pito; seuraavat raidat siirtyvät ylöspäin) |
 | Kuulokkeet | Monitori päälle/pois |
 | Mikrofoni (yläpalkki) | Äänitulon valinta: lista laitteista (esim. USB-C:llä kytketty OP-Z), tulotaso ja monitori. Valinta muistetaan ja laite otetaan käyttöön automaattisesti, kun se kytketään. Punainen piste = uusi laite kytketty tai laite irrotettu. |

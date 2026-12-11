@@ -242,7 +242,8 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; width: 100%; }
   min-height: 0; min-width: 0;
   display: grid;
   grid-template-columns: 120px minmax(0, 1fr) minmax(240px, 280px);
-  grid-template-areas: "head wave ctrl";
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas: "head wave ctrl" "head mod ctrl";
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface);
@@ -282,6 +283,47 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; width: 100%; }
 .t-wave canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .t-wave { cursor: pointer; touch-action: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; border-radius: var(--r); transition: background .1s; }
 .t-wave.held { outline: 1px solid var(--ink); outline-offset: 6px; }
+
+/* Smooth Speed: keskeltä jaettu nopeusliuku aallon alla */
+.t-mod {
+  grid-area: mod;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) 64px; align-items: center; gap: 8px;
+  margin: -6px 18px 10px 12px;
+  --lo: 50%; --hi: 75%; --fill: var(--ink);
+}
+.t-mod[hidden] { display: none; }
+.t-mod.rev { --fill: var(--dub); }
+.t-mod .mod-reset { color: var(--ink); }
+.t-mod.off .mod-reset { color: var(--muted); }
+.spd { position: relative; min-width: 0; }
+.t-mod .spd-in { display: block; width: 100%; flex: none; }
+.t-mod .spd-in::-webkit-slider-runnable-track {
+  height: 3px;
+  background:
+    linear-gradient(to right, transparent var(--lo), var(--fill) var(--lo), var(--fill) var(--hi), transparent var(--hi)),
+    linear-gradient(to right, var(--line-strong), var(--line-strong));
+}
+.t-mod .spd-in::-moz-range-track {
+  height: 3px;
+  background:
+    linear-gradient(to right, transparent var(--lo), var(--fill) var(--lo), var(--fill) var(--hi), transparent var(--hi)),
+    linear-gradient(to right, var(--line-strong), var(--line-strong));
+}
+.t-mod .spd-in::-webkit-slider-thumb { margin-top: -6.5px; }
+/* asteikko: luvut kohdissa -2, -1, 0, 1, 2 (vasen puoli = taaksepäin) */
+.spd-ticks {
+  position: relative; height: 12px; margin: 0 8px;
+  font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; pointer-events: none;
+}
+.spd-ticks span { position: absolute; top: 0; transform: translateX(-50%); }
+.spd-ticks span:nth-child(1) { left: 0; }
+.spd-ticks span:nth-child(2) { left: 25%; }
+.spd-ticks span:nth-child(3) { left: 50%; }
+.spd-ticks span:nth-child(4) { left: 75%; }
+.spd-ticks span:nth-child(5) { left: 100%; }
+.spd-ticks span:nth-child(-n+2) { color: var(--dub); }
+.spd-val { font-size: 13px; font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
+.t-mod.rev .spd-val { color: var(--dub); }
 
 .t-ctrl {
   grid-area: ctrl;
@@ -344,8 +386,8 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius
   #topbar { gap: 14px; }
   .track {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(60px, 1fr) auto;
-    grid-template-areas: "head" "wave" "ctrl";
+    grid-template-rows: auto minmax(60px, 1fr) auto auto;
+    grid-template-areas: "head" "wave" "mod" "ctrl";
   }
   .t-head {
     border-right: 0; border-bottom: 1px solid var(--line); padding: 10px 12px 10px 16px;

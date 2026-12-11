@@ -15,7 +15,8 @@ let stateStamp = 0;
 const history = { arr: new Float32Array(512), idx: 0 };
 let meterLevel = 0;
 let clipHold = 0;
-const DEFAULT_PARAMS = { vol: 0.8, pan: 0, mute: false, solo: false, layers: 0.92, sync: true };
+const SPEED_TRACKS = [0];   // Smooth Speed -testi: raidat, joille modifierin voi kytkeä
+const DEFAULT_PARAMS ={ vol: 0.8, pan: 0, mute: false, solo: false, layers: 0.92, sync: true, smooth: false, speed: 1 };
 
 // ------------------------------------------------------------ asetukset
 const SETTINGS_KEY = 'loopper.settings.v1';
@@ -721,6 +722,15 @@ function openTrack(i) {
         format: (v) => Math.abs(v) < 0.03 ? 'C' : (v < 0 ? 'V ' : 'O ') + pct(Math.abs(v)),
         onInput: (v) => tv.set('pan', Math.abs(v) < 0.03 ? 0 : v),
       }),
+      // Modifierit: testataan ensin raidalla 1 (SPEED_TRACKS), myöhemmin kaikille ja masterille.
+      ...(SPEED_TRACKS.includes(i) ? [
+        h('hr'),
+        section('speed', 'Smooth Speed'),
+        segmented([
+          { value: true, icon: 'speed', name: 'Smooth Speed käytössä: nopeusliuku näkyy raidalla', label: 'Käytössä' },
+          { value: false, icon: 'x', name: 'Smooth Speed pois: normaali nopeus', label: 'Pois' },
+        ], p.smooth, (v) => tv.set('smooth', v)),
+      ] : []),
       h('hr'),
       i === 0 && engine.state && engine.state.master && engine.state.tracks[0] && engine.state.tracks[0].len
         ? h('div', { class: 'row' },
