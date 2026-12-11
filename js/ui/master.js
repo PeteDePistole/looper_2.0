@@ -57,6 +57,7 @@ function bipolar(engine, o) {
     attach(r) { row = r; render(cur); },
     off() { set(o.rest); },
     update(st, ready) {
+      if (row) row.classList.toggle('idle', !!o.needsLoop && !ready);   // himmeä vain, jos tarvitsee loopin
       if (o.needsLoop) {
         input.disabled = !ready;
         // moottori palauttaa lepoarvon, kun kaikki loopit tyhjennetään
@@ -123,10 +124,26 @@ const dropper = (engine) => bipolar(engine, {
   format: formatDropper,
 });
 
+// -------------------------------------------------------------------------- Tape
+// 0…1: ehjästä rikkinäiseen nauhuriin. Huojunta, värinä, saturaatio, diskantin
+// katoaminen, tason heittely ja kohina kasvavat kaikki saman liu'un mukana.
+export function formatTape(a) {
+  return a < 0.005 ? 'Ehjä' : Math.round(a * 100) + ' %';
+}
+
+const tape = (engine) => bipolar(engine, {
+  key: 'tape', min: 0, max: 1, rest: 0, detents: [0], snap: 0.02,
+  ticks: ['Ehjä', '', '', '', 'Rikki'],
+  name: 'Tape: vasen = ehjä nauha, oikealle mentäessä nauhurin häiriöt kasvavat',
+  restName: 'ehjä nauha',
+  format: formatTape,
+});
+
 export const MODS = [
   { id: 'speed', icon: 'speed', name: 'Smooth Speed', create: smoothSpeed },
   { id: 'filter', icon: 'filter', name: 'Filter', create: filter },
   { id: 'dropper', icon: 'dropper', name: 'Dropper', create: dropper },
+  { id: 'tape', icon: 'tape', name: 'Tape', create: tape },
 ];
 
 // ------------------------------------------------------------------ osio

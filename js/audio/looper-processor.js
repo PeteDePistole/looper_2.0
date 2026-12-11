@@ -33,7 +33,7 @@ const HM = HIST - 1;
 
 const ST = { EMPTY: 0, REC: 1, CLOSING: 2, PLAY: 3, DUB: 4, STOP: 5 };
 const TRACK_PARAMS = new Set(['vol', 'pan', 'mute', 'solo', 'layers', 'sync', 'hold']);
-const GLOBAL_PARAMS = new Set(['monitor', 'inGain', 'latency', 'masterVol', 'speed', 'filter', 'dropper']);
+const GLOBAL_PARAMS = new Set(['monitor', 'inGain', 'latency', 'masterVol', 'speed', 'filter', 'dropper', 'tape']);
 const MET_PARAMS = new Set(['on', 'bpm', 'beats', 'vol', 'countIn', 'quant', 'bars']);
 
 const mod = (a, n) => { const r = a % n; return r < 0 ? r + n : r; };
@@ -51,6 +51,10 @@ function hash32(x) {
 function dropU(j, sub, i) {
   return hash32(j * 7919 + sub * 104729 + i * 15485863) / 4294967296;
 }
+
+// Master Tape: viivelinjan koko (2^n) ja huojunnan / värinän suurin poikkeama sekunteina.
+const TAPE_BUF = 4096;
+const TAPE_WOW = 0.005, TAPE_FLUTTER = 0.0005;
 
 // Master Filter: säätö -1…1 → rajataajuus. Sama kaava on käyttöliittymässä (js/ui/master.js).
 const FILTER_Q = 0.9;
@@ -114,6 +118,12 @@ class LooperProcessor extends AudioWorkletProcessor {
     // Master Dropper: dropper = -1…1 (negatiivinen = satunnainen, positiivinen = kuvio, 0 = ohi).
     // dG = katkon vahvistus (1 = ääni kulkee). drop = meneillään oleva satunnainen katko.
     this.dropper = 0; this.dG = 1; this.drop = null; this.dropNext = 0; this.rng = 0x9e3779b9;
+    // Master Tape: tape = 0…1 (0 = ehjä). Viivelinja huojunnalle ja värinälle, tilat muille häiriöille.
+    this.tape = 0; this.tNow = 0;
+    this.tBufL = new Float32Array(TAPE_BUF); this.tBufR = new Float32Array(TAPE_BUF); this.tW = 0;
+    this.tWowPh = 0; this.tFlPh = 0; this.tFl2Ph = 0;
+    this.tWr = { v: 0, tgt: 0, left: 0 }; this.tAm = { v: 0, tgt: 0, left: 0 };
+    this.tLpL = 0; this.tLpR = 0; this.tHsL = 0; this.tHsR = 0;
     this.hist = new Float64Array(HIST);
     this.histC = new Float64Array(HIST).fill(-1);
     this.scratch = [0, 1].map(() => ({
@@ -153,7 +163,9 @@ class LooperProcessor extends AudioWorkletProcessor {
       case 'global':
         if (GLOBAL_PARAMS.has(d.key)) {
           const v = +d.value || 0;
-          this[d.key] = d.key === 'speed' ? Math.max(-2, Math.min(2, v)) : (d.key === 'filter' || d.key === 'dropper') ? Math.max(-1, Math.min(1, v)) : d.value;
+          this[d.key] = d.key === 'speed' ? Math.max(-2, Math.min(2, v))
+            : (d.key === 'filter' || d.key === 'dropper') ? Math.max(-1, Math.min(1, v))
+            : d.key === 'tape' ? Math.max(0, Math.min(1, v)) : d.value;
         }
         break;
       case 'met': this.setMet(d.key, d.value, c); break;
@@ -758,6 +770,81 @@ class LooperProcessor extends AudioWorkletProcessor {
     this.vs = false;
   }
 
+  /** Satunnainen liukuma: uusi tavoite välein [minS, maxS] s, siirtymä aikavakiolla k.
+   *  dip > 0: tällä todennäköisyydellä tavoitteeksi tulee syvä notkahdus (3). */
+  walk(w, minS, maxS, k, dip = 0) {
+    if (--w.left <= 0) {
+      w.tgt = dip && this.rand() < dip ? 3 : this.rand() * 2 - 1;
+      w.left = Math.round((minS + (maxS - minS) * this.rand()) * sampleRate);
+    }
+    w.v += (w.tgt - w.v) * k;
+    return w.v;
+  }
+
+  /**
+   * Master Tape: kulunut nauhuri. Kaikki häiriöt kasvavat määrän mukana:
+   *  - huojunta (wow): hidas sävelkorkeuden heilunta, siniaalto + satunnainen liukuma
+   *  - värinä (flutter): nopea, pieni sävelkorkeuden väreily
+   *  - diskantin katoaminen (low-pass 16 kHz → 3,2 kHz) ja saturaatio
+   *  - tason heittely ja suuremmilla arvoilla nauhan irtoamisen kaltaiset notkahdukset
+   *  - kohina (vain kun loopit soivat)
+   * Huojunta ja värinä tehdään moduloidulla viivelinjalla; viive on 0 ms ehjällä ja
+   * enintään ~6 ms täysillä, joten ajoitus ei käytännössä muutu.
+   */
+  tapeBus(bL, bR, n) {
+    const tgt = this.tape;
+    if (tgt === 0 && this.tNow < 1e-4) { this.tNow = 0; this.tOn = false; return; }
+    if (!this.tOn) {                                   // käynnistys: ei vanhaa ääntä puskurissa
+      this.tOn = true; this.tBufL.fill(0); this.tBufR.fill(0);
+      this.tLpL = this.tLpR = this.tHsL = this.tHsR = 0;
+    }
+    const sr = sampleRate, M = TAPE_BUF - 1, TAU = 2 * Math.PI;
+    let a = this.tNow;
+    a += (tgt - a) * (1 - Math.pow(1 - this.fK, n));
+    if (Math.abs(tgt - a) < 1e-4) a = tgt;
+    this.tNow = a;
+    const wowD = TAPE_WOW * sr * Math.pow(a, 1.3);
+    const flD = TAPE_FLUTTER * sr * Math.pow(a, 1.5);
+    const D0 = wowD + flD + 2;
+    const drive = 1 + 2.5 * a;
+    const lpK = 1 - Math.exp(-TAU * 16000 * Math.pow(3200 / 16000, a) / sr);
+    const hissAmp = this.master && !this.halted ? 0.006 * Math.pow(a, 1.5) : 0;
+    const wob = 0.35 * a * a;
+    const dipP = 0.12 * a * a;                       // nauhan irtoamisen todennäköisyys / heilahdus
+    const kWow = 1 - Math.exp(-1 / (0.25 * sr)), kAm = 1 - Math.exp(-1 / (0.03 * sr));
+    const wInc = TAU * 0.6 / sr, fInc = TAU * 8.7 / sr, f2Inc = TAU * 13.1 / sr;
+    const bfL = this.tBufL, bfR = this.tBufR;
+    let w = this.tW, wp = this.tWowPh, fp = this.tFlPh, f2p = this.tFl2Ph;
+    let lpL = this.tLpL, lpR = this.tLpR, hsL = this.tHsL, hsR = this.tHsR;
+    for (let s = 0; s < n; s++) {
+      const wr = this.walk(this.tWr, 0.3, 1.2, kWow);
+      const am = this.walk(this.tAm, 0.04, 0.25, kAm, dipP);
+      wp += wInc; if (wp > TAU) wp -= TAU;
+      fp += fInc; if (fp > TAU) fp -= TAU;
+      f2p += f2Inc; if (f2p > TAU) f2p -= TAU;
+      const wow = 0.6 * Math.sin(wp) + 0.4 * wr;
+      const fl = 0.7 * Math.sin(fp) + 0.3 * Math.sin(f2p);
+      bfL[w] = bL[s]; bfR[w] = bR[s];
+      const rp = w - (D0 + wowD * wow + flD * fl);
+      const i0 = Math.floor(rp), fr = rp - i0;
+      const j0 = i0 & M, j1 = (i0 + 1) & M;
+      const xl = bfL[j0] + (bfL[j1] - bfL[j0]) * fr;
+      const xr = bfR[j0] + (bfR[j1] - bfR[j0]) * fr;
+      lpL += (xl - lpL) * lpK; lpR += (xr - lpR) * lpK;
+      const g = 1 - wob * (0.5 + 0.5 * am);
+      let nl = 0, nr = 0;
+      if (hissAmp) {                                   // kohina: valkoinen kohina, kirkkaampi pää
+        const r1 = this.rand() * 2 - 1, r2 = this.rand() * 2 - 1;
+        nl = (r1 - hsL) * 0.5; hsL = r1; nr = (r2 - hsR) * 0.5; hsR = r2;
+      }
+      bL[s] = Math.tanh(lpL * drive) / drive * g + nl * hissAmp;
+      bR[s] = Math.tanh(lpR * drive) / drive * g + nr * hissAmp;
+      w = (w + 1) & M;
+    }
+    this.tW = w; this.tWowPh = wp; this.tFlPh = fp; this.tFl2Ph = f2p;
+    this.tLpL = lpL; this.tLpR = lpR; this.tHsL = hsL; this.tHsR = hsR;
+  }
+
   /** Satunnaisluku [0, 1) (xorshift32, ei muistinvarauksia äänisäikeessä). */
   rand() {
     let x = this.rng;
@@ -1013,6 +1100,7 @@ class LooperProcessor extends AudioWorkletProcessor {
       this.writeTrack(t, iL, iR, c0, n);
     }
     this.dropBus(bL, bR, c0, n);     // ennen suodinta: suodin pehmentää jyrkät katkot
+    this.tapeBus(bL, bR, n);
     this.filterBus(bL, bR, n);
     for (let s = 0; s < n; s++) { oL[s] += bL[s]; oR[s] += bR[s]; }
 
