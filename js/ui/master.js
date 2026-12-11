@@ -44,16 +44,20 @@ function bipolar(engine, o) {
   };
   const set = (v) => { cur = v; engine.setGlobal(o.key, v); render(v); };
 
-  input.addEventListener('input', () => {
-    let v = parseFloat(input.value);
+  const pick = (v) => {
+    if (o.quantize) { const q = o.quantize(v); if (q !== v) return q; }   // portaat ohittavat napsahdukset
     for (const d of o.detents) if (Math.abs(v - d) < o.snap) v = d;
-    set(v);
-  });
+    return v;
+  };
+  input.addEventListener('input', () => set(pick(parseFloat(input.value))));
   input.addEventListener('dblclick', () => set(o.rest));
   value.addEventListener('click', () => set(o.rest));
 
   return {
     el: ctl, value,
+    get cur() { return cur; },
+    /** Asetetaan arvo uudelleen säännöillä (esim. portaat kytketty päälle). */
+    requantize() { if (cur !== o.rest) set(pick(cur)); shown = ''; },
     attach(r) { row = r; render(cur); },
     off() { set(o.rest); },
     update(st, ready) {
@@ -70,22 +74,62 @@ function bipolar(engine, o) {
   };
 }
 
-// ------------------------------------------------------------------ Smooth Speed
+// ------------------------------------------------------------------------- Speed
 /** Nopeus luettavaksi: 1.00×, ◀ 0.50× (taaksepäin), ■ 0× (pysähdyksissä). */
 export function formatSpeed(v) {
   if (Math.abs(v) < 0.005) return '■ 0×';
   return (v < 0 ? '◀ ' : '') + Math.abs(v).toFixed(2) + '×';
 }
 
-const smoothSpeed = (engine) => bipolar(engine, {
-  key: 'speed', min: -2, max: 2, rest: 1, origin: 0, detents: [-1, 0, 1], snap: 0.06,
-  ticks: ['2', '1', '0', '1', '2'], negClass: 'rev',
-  name: 'Nopeus: vasen = taaksepäin, keskellä pysähdys, oikea = eteenpäin',
-  restName: 'normaali nopeus (1×)',
-  format: formatSpeed,
-  live: (st) => (st.spd ? st.spd.now : 1),   // lukema näyttää liukuman
-  needsLoop: true,
-});
+// Portaat: nopeus muuttuu 5 BPM:n askelin loopin perustempon ympärillä (1× osuu aina
+// askeleelle). Valinta muistetaan tällä laitteella.
+export const SPEED_STEP_BPM = 5;
+const STEP_KEY = 'loopper.speedSteps';
+export function quantizeSpeed(v, bpm, step = SPEED_STEP_BPM) {
+  if (!(bpm > 0)) return v;
+  const a = Math.abs(v);
+  if (a < 0.03) return 0;
+  const k = Math.round((a - 1) * bpm / step);
+  const q = Math.max(0, 1 + k * step / bpm);
+  return Math.min(2, q) * (v < 0 ? -1 : 1);
+}
+
+const speed = (engine) => {
+  let steps = localStorage.getItem(STEP_KEY) === '1';
+  let bpm = 0;                                     // loopin perustempo 1×:llä
+  const ctl = bipolar(engine, {
+    key: 'speed', min: -2, max: 2, rest: 1, origin: 0, detents: [-1, 0, 1], snap: 0.06,
+    ticks: ['2', '1', '0', '1', '2'], negClass: 'rev',
+    name: 'Nopeus: vasen = taaksepäin, keskellä pysähdys, oikea = eteenpäin',
+    restName: 'normaali nopeus (1×)',
+    quantize: (v) => (steps ? quantizeSpeed(v, bpm) : v),
+    // portailla lukema näyttää lähimmän portaan (liukuman väliarvot eivät vilku)
+    format: (v) => {
+      if (!steps || !(bpm > 0)) return formatSpeed(v);
+      const q = quantizeSpeed(v, bpm);
+      return q === 0 ? '■ 0 BPM' : (q < 0 ? '◀ ' : '') + Math.round(Math.abs(q) * bpm) + ' BPM';
+    },
+    live: (st) => {
+      if (st.met && st.master) bpm = st.met.bpm;
+      return st.spd ? st.spd.now : 1;               // lukema näyttää liukuman
+    },
+    needsLoop: true,
+  });
+  const opt = document.createElement('button');
+  opt.className = 'm-opt';
+  opt.innerHTML = `<span class="m-opt-box" aria-hidden="true"></span>Portaat ${SPEED_STEP_BPM} BPM`;
+  opt.title = `Nopeus muuttuu ${SPEED_STEP_BPM} BPM:n askelin`;
+  const show = () => { opt.classList.toggle('on', steps); opt.setAttribute('aria-pressed', String(steps)); };
+  opt.addEventListener('click', () => {
+    steps = !steps;
+    localStorage.setItem(STEP_KEY, steps ? '1' : '0');
+    show();
+    ctl.requantize();
+  });
+  show();
+  ctl.el.append(opt);
+  return ctl;
+};
 
 // ------------------------------------------------------------------------ Filter
 // -1…1: vasen = low-pass (kirkkaus pois), keskellä ohi, oikea = high-pass (bassot pois).
@@ -158,7 +202,7 @@ const stretcher = (engine) => bipolar(engine, {
 });
 
 export const MODS = [
-  { id: 'speed', icon: 'speed', name: 'Smooth Speed', create: smoothSpeed },
+  { id: 'speed', icon: 'speed', name: 'Speed', create: speed },
   { id: 'filter', icon: 'filter', name: 'Filter', create: filter },
   { id: 'dropper', icon: 'dropper', name: 'Dropper', create: dropper },
   { id: 'tape', icon: 'tape', name: 'Tape', create: tape },

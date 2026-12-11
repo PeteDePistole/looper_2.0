@@ -75,10 +75,11 @@ Ensin rakennetaan **modifierikehys** (Mod A/B-paikat, Ramp, Normal/Additive-tila
 
 - **Ensin kaikki modifierit master-tasolle.** Ne vaikuttavat kaikkiin raitoihin yhtä aikaa, joten loopit pysyvät tahdissa. Master-modifierit ovat omana osionaan **loopin 1 yläpuolella**.
 - Master-tasolla voi olla **4 modifieria yhtä aikaa** (muutettu 11.12.2026, aiemmin 2).
-- Osa modifiereista on aina vain master-tasolla, esim. **Smooth Speed**, koska raitakohtainen nopeus veisi loopit pois tahdista.
+- Osa modifiereista on aina vain master-tasolla, esim. **Speed**, koska raitakohtainen nopeus veisi loopit pois tahdista.
 - **Raitakohtaiset modifierit lisätään myöhemmin** (2 per loop).
 - Uusi master-modifier lisätään `MODS`-listaan tiedostossa `js/ui/master.js` ja äänimoottoriin.
-- Valmiina: Smooth Speed (master), Filter (master), Dropper (master), Tape (master), Stretcher (master, vain master-tasolla kuten Smooth Speed).
+- Valmiina: Speed (master, ent. Smooth Speed; valinnaiset 5 BPM:n portaat), Filter (master), Dropper (master), Tape (master), Stretcher (master, vain master-tasolla kuten Speed).
+- Uuden loopin voi nauhoittaa master-modifierien ollessa käytössä (päätetty 11.12.2026). Muutetulla nopeudella nauhoitus kirjoitetaan nauhakellon kohtaan, kuten dubbaus.
 
 1. **Speed & Reverse:** smooth speed, stepped speed, taaksepäin soitto. Nauhapohja, jonka päälle muut rakentuvat.
 2. **Stability + Repeats:** nauhan huojunta, saturaatio, rapistuminen, loopin hiipuminen

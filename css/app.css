@@ -413,6 +413,19 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius
 .m-slot.rest .m-value { color: var(--muted); }
 .m-slot.neg .m-value { color: var(--dub); }
 
+/* lisävalinta säätimen alla (esim. Speedin portaat) */
+.m-opt {
+  display: inline-flex; align-items: center; gap: 6px; margin: 6px 0 0 4px; padding: 4px 8px 4px 4px;
+  border: 0; border-radius: var(--r); background: transparent; color: var(--muted);
+  font: inherit; font-size: 12px;
+}
+.m-opt:active { background: var(--line); }
+.m-opt-box { width: 14px; height: 14px; border: 1.5px solid var(--line-strong); border-radius: 3px; display: grid; place-items: center; }
+.m-opt.on { color: var(--ink); }
+.m-opt.on .m-opt-box { background: var(--ink); border-color: var(--ink); }
+.m-opt.on .m-opt-box::after { content: ""; width: 6px; height: 3px; border: solid var(--bg); border-width: 0 0 1.5px 1.5px; transform: translateY(-1px) rotate(-45deg); }
+.m-slot.idle .m-opt { opacity: .35; }
+
 @media (max-width: 820px) {
   .m-bar { padding: 6px 12px; }
   .m-slot { grid-template-columns: auto minmax(0, 1fr) auto; }
