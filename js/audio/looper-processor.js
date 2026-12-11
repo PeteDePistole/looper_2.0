@@ -28,15 +28,24 @@ const PEAK_STEP = 32768;     // näytettä / lohko huippujen laskennassa
 const DUMP_STEP = 262144;    // näytettä / lohko viennissä
 
 const GLIDE_SEC = 0.12;       // Smooth Speed: nauhan hitaus (nopeuden liukuma)
-const HIST = 32768;          // toistopään historia dubbausta varten (> suurin latenssi)
+const HIST = 32768;          // nauhakellon historia dubbausta varten (> suurin latenssi)
 const HM = HIST - 1;
 
 const ST = { EMPTY: 0, REC: 1, CLOSING: 2, PLAY: 3, DUB: 4, STOP: 5 };
-const TRACK_PARAMS = new Set(['vol', 'pan', 'mute', 'solo', 'layers', 'sync', 'hold', 'speed']);
-const GLOBAL_PARAMS = new Set(['monitor', 'inGain', 'latency', 'masterVol']);
+const TRACK_PARAMS = new Set(['vol', 'pan', 'mute', 'solo', 'layers', 'sync', 'hold']);
+const GLOBAL_PARAMS = new Set(['monitor', 'inGain', 'latency', 'masterVol', 'speed', 'filter']);
 const MET_PARAMS = new Set(['on', 'bpm', 'beats', 'vol', 'countIn', 'quant', 'bars']);
 
 const mod = (a, n) => { const r = a % n; return r < 0 ? r + n : r; };
+
+// Master Filter: säätö -1…1 → rajataajuus. Sama kaava on käyttöliittymässä (js/ui/master.js).
+const FILTER_Q = 0.9;
+const LP_MIN = 120, HP_MAX = 6000, F_TOP = 20000, F_BOTTOM = 20;
+function filterHz(f, kind) {
+  const top = Math.min(F_TOP, 0.45 * sampleRate);
+  if (kind === 'lp') return f < 0 ? top * Math.pow(LP_MIN / top, -f) : top;
+  return f > 0 ? F_BOTTOM * Math.pow(HP_MAX / F_BOTTOM, f) : F_BOTTOM;
+}
 
 function softClip(x) {
   const a = x < 0 ? -x : x;
@@ -51,11 +60,6 @@ class Track {
     this.vol = 0.8; this.pan = 0; this.mute = false; this.solo = false;
     this.hold = false; // aaltoa painetaan: vain painetut raidat kuuluvat (ei tallenneta)
     this.layers = 0.92; this.sync = true;
-    // Smooth Speed: speed = tavoite (-2…2, negatiivinen = taaksepäin), rt = nykyinen (liukuu)
-    this.speed = 1; this.rt = 1;
-    this.hist = new Float64Array(HIST);   // toistopään paikka kellon hetkellä c
-    this.histC = new Float64Array(HIST);  // mihin kellonhetkeen paikka kuuluu
-    this.histC.fill(-1);
     this.g = 0;
     this.peaks = new Float32Array(BINS);
     this.reset();
@@ -66,8 +70,6 @@ class Track {
     this.playing = false; this.playFrom = 0;
     this.rec = null;
     this.dubFrom = Infinity; this.dubUntil = Infinity; this.dubG = 0; this.lastW = -1;
-    // vs: oma toistopää ph käytössä (nopeus ≠ 1 tai liukuma kesken)
-    this.vs = false; this.ph = 0;
     this.undo = []; this.redo = []; this.spares = [];
     this.allocPending = 0;
     this.peaks.fill(0); this.peakBin = -1; this.peakJob = null; this.peaksDirty = true;
@@ -83,6 +85,20 @@ class LooperProcessor extends AudioWorkletProcessor {
     this.xN = Math.max(64, Math.floor(XFADE_SEC * sampleRate));
     this.rampK = 1 - Math.exp(-1 / (RAMP_SEC * sampleRate));
     this.glideK = 1 - Math.exp(-1 / (GLIDE_SEC * sampleRate));
+    // Master Smooth Speed: yhteinen nauhakello v kulkee nopeudella rt (tavoite speed, -2…2,
+    // negatiivinen = taaksepäin). Kaikki raidat luetaan kellosta v, joten ne pysyvät
+    // tahdissa keskenään. vs = muuttuva nopeus käytössä; muuten v = c.
+    // hist: v kellon hetkellä c (dubbaus kirjoittaa siihen kohtaan, joka kuultiin).
+    this.speed = 1; this.rt = 1; this.vs = false; this.v = 0; this.spEff = 1;
+    this.vArr = new Float64Array(128);
+    // Master Filter: filter = -1…1 (negatiivinen = low-pass, positiivinen = high-pass, 0 = ohi).
+    // fNow liukuu tavoitteeseen, jotta säätö ei naksu. Tilat: [lp ic1, lp ic2, hp ic1, hp ic2] / kanava.
+    this.filter = 0; this.fNow = 0;
+    this.fsL = new Float64Array(4); this.fsR = new Float64Array(4);
+    this.fK = 1 - Math.exp(-1 / (0.02 * sampleRate));
+    this.busL = new Float32Array(128); this.busR = new Float32Array(128);
+    this.hist = new Float64Array(HIST);
+    this.histC = new Float64Array(HIST).fill(-1);
     this.scratch = [0, 1].map(() => ({
       l: new Float32Array(this.maxLen), r: new Float32Array(this.maxLen), busy: false,
     }));
@@ -116,12 +132,13 @@ class LooperProcessor extends AudioWorkletProcessor {
       case 'retrim': this.retrim(d, c); break;
       case 'undo': if (t) this.undoTrack(t); break;
       case 'redo': if (t) this.redoTrack(t); break;
-      case 'param':
-        if (t && TRACK_PARAMS.has(d.key)) {
-          t[d.key] = d.key === 'speed' ? Math.max(-2, Math.min(2, +d.value || 0)) : d.value;
+      case 'param': if (t && TRACK_PARAMS.has(d.key)) t[d.key] = d.value; break;
+      case 'global':
+        if (GLOBAL_PARAMS.has(d.key)) {
+          const v = +d.value || 0;
+          this[d.key] = d.key === 'speed' ? Math.max(-2, Math.min(2, v)) : d.key === 'filter' ? Math.max(-1, Math.min(1, v)) : d.value;
         }
         break;
-      case 'global': if (GLOBAL_PARAMS.has(d.key)) this[d.key] = d.value; break;
       case 'met': this.setMet(d.key, d.value, c); break;
       case 'stopAll':
         for (const x of this.tracks) {
@@ -145,6 +162,9 @@ class LooperProcessor extends AudioWorkletProcessor {
   notice(code) { this.port.postMessage({ type: 'notice', code }); }
 
   isSynced(t) { return t.sync || t.i === this.masterTrack; }
+
+  /** Nauhakello hetkellä c (viestit saapuvat lohkon rajalla): v, jos nopeus on muutettu. */
+  clock(c) { return this.vs ? this.v : c; }
 
   // ------------------------------------------------------- raidan tilakone
   tap(t, c) {
@@ -170,6 +190,8 @@ class LooperProcessor extends AudioWorkletProcessor {
   startRec(t, c) {
     // Ensimmäinen raita määrittää loopin pituuden: muut odottavat sitä.
     if (!this.master && t.i !== 0 && this.tracks[0].state !== ST.REC) { this.notice('first'); return; }
+    // Nauhoitus kulkee normaalinopeudella: muutettu master-nopeus on palautettava ensin.
+    if (this.vs || (this.master && this.speed !== 1)) { this.notice('speed'); return; }
     const sc = this.scratch.find((s) => !s.busy);
     if (!sc) { this.notice('busy'); return; }
     this.stopOtherWriters(t, c);
@@ -254,7 +276,7 @@ class LooperProcessor extends AudioWorkletProcessor {
     if (this.master) {
       const nb = this.gridBeats();
       bpm = 60 * sampleRate * nb / this.master;
-      if (!this.halted) beat = Math.floor(mod(c - this.gridStart, this.master) / (this.master / nb)) % m.beats;
+      if (!this.halted) beat = Math.floor(mod(this.clock(c) - this.gridStart, this.master) / (this.master / nb)) % m.beats;
     } else if (m.on && c >= m.origin) {
       beat = Math.floor((c - m.origin) / this.beatLen()) % m.beats;
     }
@@ -372,15 +394,14 @@ class LooperProcessor extends AudioWorkletProcessor {
     for (const x of this.tracks) {
       if (!x.len || x.rec) continue;
       x.start = this.isSynced(x) ? c + mod(x.start - g, L) - L : c;
-      x.vs = false;                          // oma toistopää lähtee uudesta kohdasta
     }
     this.gridStart = c;
+    this.v = c;                              // nauhakello jatkaa samasta kohdasta
   }
 
   playTrack(t, c) {
     if (!t.len) return;
-    if (!this.isSynced(t)) t.start = c;      // vapaa raita alkaa alusta
-    t.vs = false;                            // toisto jatkuu tahdista
+    if (!this.isSynced(t)) t.start = this.clock(c);   // vapaa raita alkaa alusta
     t.playing = true;
     t.playFrom = c;
     t.state = ST.PLAY;
@@ -399,7 +420,7 @@ class LooperProcessor extends AudioWorkletProcessor {
    * nykyisessä master-puskurissa; toisto jatkuu samasta musiikillisesta kohdasta.
    */
   retrim(d, c) {
-    if (this.tracks.some((x) => x.rec || x.state === ST.DUB)) { this.notice('busy'); return; }
+    if (this.vs || this.tracks.some((x) => x.rec || x.state === ST.DUB)) { this.notice('busy'); return; }
     const N = d.len;
     const ref = this.tracks[this.masterTrack] && this.tracks[this.masterTrack].len
       ? this.tracks[this.masterTrack] : this.tracks.find((x) => x.len);
@@ -410,7 +431,7 @@ class LooperProcessor extends AudioWorkletProcessor {
     for (const tr of d.tracks) {
       const t = this.tracks[tr.i];
       if (!t || !t.len) continue;
-      t.l = tr.l; t.r = tr.r; t.len = N; t.start = start; t.vs = false;
+      t.l = tr.l; t.r = tr.r; t.len = N; t.start = start;
       t.undo = []; t.redo = []; t.spares = []; t.allocPending = 0;
       this.requestBuffers(t, 1);
       this.startPeakJob(t);
@@ -439,6 +460,7 @@ class LooperProcessor extends AudioWorkletProcessor {
   updateMaster() {
     if (this.master && this.tracks.every((x) => x.state === ST.EMPTY)) {
       this.master = 0; this.masterTrack = -1; this.loopBeats = 0;
+      this.speed = 1; this.rt = 1; this.vs = false;   // uusi loop alkaa normaalinopeudella
       this.halted = false;
       this.met.origin = currentFrame;
     }
@@ -538,6 +560,7 @@ class LooperProcessor extends AudioWorkletProcessor {
 
   // ------------------------------------------------------ tallennus/lataus
   load(d) {
+    this.vs = false; this.rt = 1;           // ladattu sessio alkaa normaalinopeudella
     for (const x of this.tracks) this.clearTrack(x);
     const c = currentFrame;
     for (const tr of d.tracks) {
@@ -568,8 +591,8 @@ class LooperProcessor extends AudioWorkletProcessor {
       if (!t.l || t.rec || !t.len) continue;
       list.push(t.i);
       tracks.push({
-        i: t.i, len: t.len, phase: mod(c - t.start, t.len),
-        vol: t.vol, pan: t.pan, mute: t.mute, solo: t.solo, layers: t.layers, sync: t.sync, speed: t.speed,
+        i: t.i, len: t.len, phase: mod(this.clock(c) - t.start, t.len),
+        vol: t.vol, pan: t.pan, mute: t.mute, solo: t.solo, layers: t.layers, sync: t.sync,
       });
     }
     this.port.postMessage({
@@ -659,10 +682,7 @@ class LooperProcessor extends AudioWorkletProcessor {
     if (!L) return;
     const audible = t.playing && (anyHold ? t.hold : !t.mute && (!anySolo || t.solo));
     const target = audible ? t.vol : 0;
-    if (!t.rec && t.l && (t.vs || t.speed !== 1 || t.rt !== 1)) {
-      this.renderVari(t, oL, oR, c0, n, target);
-      return;
-    }
+    if (this.vs && !t.rec && t.l) { this.renderVari(t, oL, oR, c0, n, target); return; }
     if (target === 0 && t.g < 1e-5) { t.g = 0; return; }
     const src = t.rec ? t.rec.sc : t;
     const valid = t.rec ? t.rec.written : L;
@@ -686,42 +706,102 @@ class LooperProcessor extends AudioWorkletProcessor {
   }
 
   /**
-   * Smooth Speed: raidalla on oma toistopää ph, joka etenee nopeudella rt
-   * (negatiivinen = taaksepäin). rt liukuu kohti asetettua nopeutta kuin nauhurissa,
-   * joten sävelkorkeus ja tempo muuttuvat yhdessä. Lukeminen interpoloidaan.
-   * Pää etenee myös hiljaisena (mykistys), jotta paikka säilyy.
-   * Kun nopeus palaa tasan 1:een, raita jatkaa samasta kohdasta normaalisti.
+   * Master Smooth Speed: nauhakello v etenee nopeudella rt (negatiivinen = taaksepäin)
+   * ja liukuu kohti asetettua nopeutta kuin nauhurissa, joten sävelkorkeus ja tempo
+   * muuttuvat yhdessä. Nauhoituksen aikana nopeus pysyy 1:ssä.
+   * Kun nopeus palaa tasan 1:een, kaikki raidat ja metronomi jatkavat samasta kohdasta.
    */
-  renderVari(t, oL, oR, c0, n, target) {
-    const L = t.len, l = t.l, r = t.r;
-    if (!t.vs) { t.vs = true; t.ph = mod(c0 - t.start, L); }
-    const gl = t.pan > 0 ? 1 - t.pan : 1;
-    const gr = t.pan < 0 ? 1 + t.pan : 1;
-    const k = this.rampK, gk = this.glideK, sp = t.speed;
-    const hist = t.hist, histC = t.histC;
-    let g = t.g, rt = t.rt, ph = t.ph;
+  stepClock(c0, n) {
+    const rec = this.tracks.some((x) => x.rec);
+    const sp = this.master && !rec ? this.speed : 1;
+    this.spEff = sp;
+    if (!this.vs) {
+      if (sp === 1 && this.rt === 1) return;
+      this.vs = true; this.v = c0;
+    }
+    if (this.vArr.length !== n) this.vArr = new Float64Array(n);
+    const va = this.vArr, hist = this.hist, histC = this.histC, gk = this.glideK;
+    let v = this.v, rt = this.rt;
     for (let s = 0; s < n; s++) {
       const c = c0 + s;
-      g += (target - g) * k;
-      if (!t.playing && g < 1e-5) { g = 0; continue; }   // pysäytetty: pää ei liiku
-      rt += (sp - rt) * gk;
-      hist[c & HM] = ph; histC[c & HM] = c;
-      if (g > 1e-5) {
-        const i0 = ph | 0, fr = ph - i0;
-        const i1 = i0 + 1 >= L ? 0 : i0 + 1;
-        oL[s] += (l[i0] + (l[i1] - l[i0]) * fr) * g * gl;
-        oR[s] += (r[i0] + (r[i1] - r[i0]) * fr) * g * gr;
-      }
-      ph += rt;
-      if (ph >= L) ph -= L; else if (ph < 0) ph += L;
+      va[s] = v; hist[c & HM] = v; histC[c & HM] = c;
+      if (!this.halted) { rt += (sp - rt) * gk; v += rt; }
     }
     if (Math.abs(sp - rt) < 1e-5) rt = sp;
-    t.g = g; t.rt = rt; t.ph = ph;
-    if (rt === 1 && sp === 1) {
-      // takaisin normaaliin: jatketaan tästä kohdasta (start siirtyy, raita ei hyppää)
-      t.start = c0 + n - Math.round(ph);
-      t.vs = false;
+    this.v = v; this.rt = rt;
+  }
+
+  /** Paluu normaaliin: siirretään raitojen alut niin, että mikään ei hyppää. */
+  endClock(cEnd) {
+    if (!this.vs || this.rt !== 1 || this.spEff !== 1) return;
+    const D = Math.round(cEnd - this.v);
+    for (const x of this.tracks) if (x.len && !x.rec) x.start += D;
+    this.gridStart += D;
+    this.met.origin += D;
+    this.vs = false;
+  }
+
+  /**
+   * Master Filter: low-pass ja high-pass sarjassa (2-napaiset tilamuuttujasuotimet,
+   * lievä resonanssi). Keskellä molemmat ovat täysin auki, joten säätö kulkee nollan
+   * läpi ilman hyppyä. Kertoimet päivitetään 16 näytteen välein, kun säätö liukuu.
+   */
+  filterBus(bL, bR, n) {
+    const tgt = this.filter;
+    if (tgt === 0 && Math.abs(this.fNow) < 1e-4) {
+      if (this.fNow !== 0) { this.fNow = 0; this.fsL.fill(0); this.fsR.fill(0); }
+      return;
     }
+    const k = 1 / FILTER_Q, sL = this.fsL, sR = this.fsR, fk = this.fK;
+    let f = this.fNow;
+    let la1 = 0, la2 = 0, la3 = 0, ha1 = 0, ha2 = 0, ha3 = 0;
+    for (let s = 0; s < n; s++) {
+      if ((s & 15) === 0) {
+        f += (tgt - f) * (1 - Math.pow(1 - fk, 16));
+        if (Math.abs(tgt - f) < 1e-4) f = tgt;
+        const lg = Math.tan(Math.PI * filterHz(f, 'lp') / sampleRate);
+        const hg = Math.tan(Math.PI * filterHz(f, 'hp') / sampleRate);
+        la1 = 1 / (1 + lg * (lg + k)); la2 = lg * la1; la3 = lg * la2;
+        ha1 = 1 / (1 + hg * (hg + k)); ha2 = hg * ha1; ha3 = hg * ha2;
+      }
+      for (let ch = 0; ch < 2; ch++) {
+        const st = ch ? sR : sL, b = ch ? bR : bL;
+        // low-pass
+        let v0 = b[s];
+        let v3 = v0 - st[1];
+        let v1 = la1 * st[0] + la2 * v3;
+        let v2 = st[1] + la2 * st[0] + la3 * v3;
+        st[0] = 2 * v1 - st[0]; st[1] = 2 * v2 - st[1];
+        v0 = v2;
+        // high-pass
+        v3 = v0 - st[3];
+        v1 = ha1 * st[2] + ha2 * v3;
+        v2 = st[3] + ha2 * st[2] + ha3 * v3;
+        st[2] = 2 * v1 - st[2]; st[3] = 2 * v2 - st[3];
+        b[s] = v0 - k * v1 - v2;
+      }
+    }
+    this.fNow = f;
+  }
+
+  renderVari(t, oL, oR, c0, n, target) {
+    const L = t.len, l = t.l, r = t.r, va = this.vArr, st = t.start;
+    const gl = t.pan > 0 ? 1 - t.pan : 1;
+    const gr = t.pan < 0 ? 1 + t.pan : 1;
+    const k = this.rampK;
+    let g = t.g;
+    if (target === 0 && g < 1e-5) { t.g = 0; return; }
+    for (let s = 0; s < n; s++) {
+      if (c0 + s < t.playFrom) continue;
+      g += (target - g) * k;
+      let p = (va[s] - st) % L;
+      if (p < 0) p += L;
+      const i0 = p | 0, fr = p - i0;
+      const i1 = i0 + 1 >= L ? 0 : i0 + 1;
+      oL[s] += (l[i0] + (l[i1] - l[i0]) * fr) * g * gl;
+      oR[s] += (r[i0] + (r[i1] - r[i0]) * fr) * g * gr;
+    }
+    t.g = g;
   }
 
   // ----------------------------------------------- nauhoitus ja dubbaus
@@ -752,11 +832,11 @@ class LooperProcessor extends AudioWorkletProcessor {
           continue;
         }
         // Kirjoitetaan siihen kohtaan, jota toistopää soitti hetkellä m.
-        // Muuttuvalla nopeudella paikka luetaan pään historiasta: hitaalla nopeudella
+        // Muuttuvalla nopeudella paikka luetaan nauhakellon historiasta: hitaalla nopeudella
         // samaan kohtaan ei kirjoiteta kahdesti, nopealla väliin jäävät kohdat täytetään.
         const hm = m & HM;
-        const vari = t.histC[hm] === m;
-        const idx = vari ? Math.round(t.hist[hm]) % L : mod(m - t.start, L);
+        const vari = this.histC[hm] === m;
+        const idx = mod((vari ? Math.round(this.hist[hm]) : m) - t.start, L);
         let steps = 1, dir = 1;
         if (vari && t.lastW >= 0) {
           let dd = idx - t.lastW;
@@ -834,17 +914,25 @@ class LooperProcessor extends AudioWorkletProcessor {
       }
     }
 
+    // Loopit omalle väylälle: master-modifierit (Filter) käsittelevät vain loopit, eivät monitorointia.
+    if (this.busL.length !== n) { this.busL = new Float32Array(n); this.busR = new Float32Array(n); }
+    const bL = this.busL, bR = this.busR;
+    bL.fill(0); bR.fill(0);
+    this.stepClock(c0, n);
     for (const t of this.tracks) {
-      this.renderTrack(t, oL, oR, c0, n, anySolo, anyHold);
+      this.renderTrack(t, bL, bR, c0, n, anySolo, anyHold);
       this.writeTrack(t, iL, iR, c0, n);
     }
+    this.filterBus(bL, bR, n);
+    for (let s = 0; s < n; s++) { oL[s] += bL[s]; oR[s] += bR[s]; }
 
     if (this.cal) this.processCal(oL, oR, iL, iR, c0, n);
 
     // naksu omaan puskuriin: master-voimakkuus ei vaikuta siihen
     const cl = this.clk && this.clk.length === n ? this.clk : (this.clk = new Float32Array(n));
     cl.fill(0);
-    if (this.met.on && !this.cal && !this.halted) this.renderClick(cl, c0, n);
+    // muutetulla nopeudella naksu vaikenee (iskut eivät enää osu tasaisin välein)
+    if (this.met.on && !this.cal && !this.halted && !this.vs) this.renderClick(cl, c0, n);
 
     const mv = this.masterVol;
     let op = 0;
@@ -859,6 +947,7 @@ class LooperProcessor extends AudioWorkletProcessor {
 
     // ylläpito
     const cEnd = c0 + n;
+    this.endClock(cEnd);
     const recLimit = this.maxLen - this.xN - this.latency - 1024;
     let peakBudget = 1;
     for (const t of this.tracks) {
@@ -887,8 +976,7 @@ class LooperProcessor extends AudioWorkletProcessor {
         // pysäytettynä näytetään kohta, josta toisto jatkuu
         pos: !t.len ? 0 : this.halted && !t.rec
           ? (this.isSynced(t) ? mod(this.gridStart - t.start, t.len) : 0)
-          : t.vs ? Math.floor(t.ph) : mod(c - t.start, t.len),
-        sp: t.rt,                               // toteutuva nopeus (liukuma näkyy)
+          : mod(Math.floor(this.clock(c)) - t.start, t.len),
         rl: t.state === ST.REC && t.rec ? Math.max(0, c - t.rec.start) : 0,
         u: t.undo.length,
         r: t.redo.length,
@@ -903,6 +991,7 @@ class LooperProcessor extends AudioWorkletProcessor {
     }
     this.port.postMessage({
       type: 'state', frame: c, sr: sampleRate, master: this.master, mt: this.masterTrack, halted: this.halted,
+      spd: { set: this.speed, now: this.rt },   // master Smooth Speed: asetettu ja toteutuva (liukuma)
       maxLen: this.maxLen, inPeak: this.inPeak, outPeak: this.outPeak, tracks, peaks,
       met: this.metState(c),
     });

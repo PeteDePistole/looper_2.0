@@ -71,6 +71,15 @@ Tavoite: loopata luotettavasti 8 raidalle syntikalla, ja tehdä käyttöliittym�
 
 Ensin rakennetaan **modifierikehys** (Mod A/B-paikat, Ramp, Normal/Additive-tila, modifierin tallentuminen uuteen kerrokseen). Sen jälkeen jokainen moottori tehdään loppuun asti (DSP, käyttöliittymä, animaatio, testaus iPhonella) ennen seuraavaa:
 
+### Modifierien säännöt (päätetty 11.12.2026)
+
+- **Ensin kaikki modifierit master-tasolle.** Ne vaikuttavat kaikkiin raitoihin yhtä aikaa, joten loopit pysyvät tahdissa. Master-modifierit ovat omana osionaan **loopin 1 yläpuolella**.
+- Master-tasolla voi olla **2 modifieria yhtä aikaa** (paikat A ja B).
+- Osa modifiereista on aina vain master-tasolla, esim. **Smooth Speed**, koska raitakohtainen nopeus veisi loopit pois tahdista.
+- **Raitakohtaiset modifierit lisätään myöhemmin** (2 per loop).
+- Uusi master-modifier lisätään `MODS`-listaan tiedostossa `js/ui/master.js` ja äänimoottoriin.
+- Valmiina: Smooth Speed (master), Filter (master).
+
 1. **Speed & Reverse:** smooth speed, stepped speed, taaksepäin soitto. Nauhapohja, jonka päälle muut rakentuvat.
 2. **Stability + Repeats:** nauhan huojunta, saturaatio, rapistuminen, loopin hiipuminen
 3. **Filter:** resonoiva LP/HP, Ramp-liike

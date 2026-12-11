@@ -22,6 +22,9 @@ export const icons = {
   // modifierit: Smooth Speed = nopeusmittari
   speed: s('<path d="M3.5 17a8.5 8.5 0 1 1 17 0"/><path d="M12 17l4.5-5.5"/><circle cx="12" cy="17" r="1.2" fill="currentColor" stroke="none"/>'),
 
+  // Filter: kaksi suodinkäyrää (low-pass vasemmalla, high-pass oikealla)
+  filter: s('<path d="M2.5 9h4.5c2.2 0 2.8 1.5 3.6 4.5S12 19 13.5 19"/><path d="M21.5 9H17c-2.2 0-2.8 1.5-3.6 4.5"/><path d="M2.5 19h19" opacity=".35"/>'),
+
   // raidan työkalut
   undo: s('<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>'),
   redo: s('<path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>'),

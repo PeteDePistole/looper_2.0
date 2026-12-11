@@ -1,5 +1,5 @@
 // Service worker: verkko ensin, välimuisti varalla → toimii offline ja päivittyy heti.
-const CACHE = 'loopper-v38';
+const CACHE = 'loopper-v40';
 const SHELL = [
   './',
   './index.html',
@@ -14,6 +14,7 @@ const SHELL = [
   './js/ui/icons.js',
   './js/ui/sheet.js',
   './js/ui/trim.js',
+  './js/ui/master.js',
   './icons/icon.svg',
   './icons/logo.svg',
   './icons/icon-180.png',

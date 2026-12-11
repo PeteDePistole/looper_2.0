@@ -2,6 +2,7 @@
 // Käyttöliittymä ei näytä tekstiä: kaikki on kuvakkeita. Nimet ovat aria-label/title-attribuuteissa.
 import { Engine, ST, MAX_TRACKS } from './audio/engine.js';
 import { TrackView } from './ui/track.js';
+import { MasterView } from './ui/master.js';
 import { icons } from './ui/icons.js';
 import { openSheet, closeSheet, h, slider, segmented, toast, holdButton, iconBtn, section } from './ui/sheet.js';
 import { encodeWav, renderSession } from './io/wav.js';
@@ -10,18 +11,18 @@ import * as store from './io/storage.js';
 
 const engine = new Engine();
 const tracks = [];
+let master = null;           // master-modifierien osio (MasterView)
 let lastState = null;
 let stateStamp = 0;
 const history = { arr: new Float32Array(512), idx: 0 };
 let meterLevel = 0;
 let clipHold = 0;
-const SPEED_TRACKS = [0];   // Smooth Speed -testi: raidat, joille modifierin voi kytkeä
-const DEFAULT_PARAMS ={ vol: 0.8, pan: 0, mute: false, solo: false, layers: 0.92, sync: true, smooth: false, speed: 1 };
+const DEFAULT_PARAMS = { vol: 0.8, pan: 0, mute: false, solo: false, layers: 0.92, sync: true };
 
 // ------------------------------------------------------------ asetukset
 const SETTINGS_KEY = 'loopper.settings.v1';
 const settings = Object.assign(
-  { latencyMs: null, monitor: true, inGain: 1, masterVol: 0.9, theme: 'dark', tracks: 2, inCh: -1 },
+  { latencyMs: null, monitor: true, inGain: 1, masterVol: 0.9, theme: 'dark', tracks: 2, inCh: -1, mMods: [] },
   readJSON(SETTINGS_KEY),
 );
 // Metronomin asetukset säilyvät; päällä/pois ei (sovellus aukeaa aina hiljaisena).
@@ -177,6 +178,15 @@ function buildUI() {
   top.querySelector('.in-btn').addEventListener('click', openInput);
   renderMonitor();
 
+  // Master-modifierit: oma osio loopin 1 yläpuolella, näkyy aina (ei vieri raitojen mukana).
+  // Enintään kaksi modifieria päällä yhtä aikaa; valinnat muistetaan.
+  master = new MasterView(engine, {
+    active: settings.mMods,
+    onChange: (ids) => { settings.mMods = ids; saveSettings(); },
+    onFull: () => toast('alert', 'Enintään 2 modifieria – kytke ensin toinen pois', 'warn'),
+  });
+  document.getElementById('master-slot').replaceWith(master.el);
+
   const want = Math.max(1, Math.min(MAX_TRACKS, settings.tracks));
   while (tracks.length < want) addTrack(false);
 
@@ -189,6 +199,7 @@ function buildUI() {
     if (e.detail === 'first') pointToFirst();
     else if (e.detail === 'busy') toast('wait', 'Edellinen nauhoitus sulkeutuu vielä', 'warn');
     else if (e.detail === 'maxlen') toast('latency', 'Enimmäispituus täyttyi, loop suljettiin', 'warn');
+    else if (e.detail === 'speed') { toast('speed', 'Palauta master-nopeus 1× ennen nauhoitusta', 'warn'); if (master) master.nudge(); }
   });
   setupKeyboard();
 }
@@ -201,12 +212,18 @@ function addTrack(save = true) {
   tracks.push(tv);
   const list = document.getElementById('tracks');
   list.append(tv.el);
-  list.style.setProperty('--n', tracks.length);
-  list.classList.toggle('many', tracks.length > 3);
+  layoutTracks();
   const add = document.querySelector('.add-track');
   if (add) add.disabled = tracks.length >= MAX_TRACKS;
   if (save) { settings.tracks = tracks.length; saveSettings(); }
   return true;
+}
+
+/** Raidat jakavat tilan; yli 3 raitaa: raidoilla on vähimmäiskorkeus ja lista vierii. */
+function layoutTracks() {
+  const list = document.getElementById('tracks');
+  list.style.setProperty('--n', tracks.length);
+  list.classList.toggle('many', tracks.length > 3);
 }
 
 /** Poista raita i. Seuraavat raidat siirtyvät ylöspäin asetuksineen. */
@@ -219,7 +236,7 @@ function removeTrack(i) {
   for (const tv of tracks) tv.el.remove();
   tracks.length = 0;
   for (const p of params) { addTrack(false); tracks[tracks.length - 1].applyParams(p); }
-  list.classList.toggle('many', tracks.length > 3);
+  layoutTracks();
   settings.tracks = tracks.length;
   saveSettings();
   toast('x', `Raita ${i + 1} poistettu`);
@@ -251,7 +268,8 @@ function frame(now) {
   lastT = now;
   const st = lastState;
   if (st) {
-    const el = (now - stateStamp) / 1000 * st.sr;
+    // edetyt näytteet edellisestä tilasta; master Smooth Speed hidastaa tai kääntää toiston
+    const el = (now - stateStamp) / 1000 * st.sr * (st.spd && !st.halted ? st.spd.now : 1);
     history.arr[history.idx] = st.inPeak;
     history.idx = (history.idx + 1) % history.arr.length;
     meterLevel = Math.max(st.inPeak, meterLevel * Math.pow(0.04, dt));
@@ -262,7 +280,7 @@ function frame(now) {
       const t = st.tracks[i];
       const est = { ...t };
       const moving = t.s === ST.PLAY || t.s === ST.DUB || t.s === ST.CLOSING;
-      if (moving && t.len) est.pos = (t.pos + el) % t.len;
+      if (moving && t.len) est.pos = (((t.pos + el) % t.len) + t.len) % t.len;
       if (t.s === ST.REC) est.rl = t.rl + el;
       tracks[i].update(est, st);
       tracks[i].draw(est, engine.peaks[i], history, st);
@@ -270,6 +288,7 @@ function frame(now) {
     drawMeter();
     drawLoop(st, el);
     drawMetro(st);
+    if (master) master.update(st);
   }
   requestAnimationFrame(frame);
 }
@@ -294,7 +313,7 @@ function drawLoop(st, el) {
     const mt = st.mt >= 0 ? st.tracks[st.mt] : null;
     if (mt && mt.len) {
       const moving = mt.s === ST.PLAY || mt.s === ST.DUB;
-      ph = ((mt.pos + (moving ? el : 0)) % st.master) / st.master;
+      ph = ((((mt.pos + (moving ? el : 0)) % st.master) + st.master) % st.master) / st.master;
     } else {
       ph = st.halted ? 0 : ((st.frame + el) % st.master) / st.master;
     }
@@ -722,15 +741,6 @@ function openTrack(i) {
         format: (v) => Math.abs(v) < 0.03 ? 'C' : (v < 0 ? 'V ' : 'O ') + pct(Math.abs(v)),
         onInput: (v) => tv.set('pan', Math.abs(v) < 0.03 ? 0 : v),
       }),
-      // Modifierit: testataan ensin raidalla 1 (SPEED_TRACKS), myöhemmin kaikille ja masterille.
-      ...(SPEED_TRACKS.includes(i) ? [
-        h('hr'),
-        section('speed', 'Smooth Speed'),
-        segmented([
-          { value: true, icon: 'speed', name: 'Smooth Speed käytössä: nopeusliuku näkyy raidalla', label: 'Käytössä' },
-          { value: false, icon: 'x', name: 'Smooth Speed pois: normaali nopeus', label: 'Pois' },
-        ], p.smooth, (v) => tv.set('smooth', v)),
-      ] : []),
       h('hr'),
       i === 0 && engine.state && engine.state.master && engine.state.tracks[0] && engine.state.tracks[0].len
         ? h('div', { class: 'row' },
