@@ -808,7 +808,7 @@ class LooperProcessor extends AudioWorkletProcessor {
     const D0 = wowD + flD + 2;
     const drive = 1 + 2.5 * a;
     const lpK = 1 - Math.exp(-TAU * 16000 * Math.pow(3200 / 16000, a) / sr);
-    const hissAmp = this.master && !this.halted ? 0.006 * Math.pow(a, 1.5) : 0;
+    const hissAmp = this.master && !this.halted ? 0.0015 * a * a : 0;   // kohina hillitty: täysillä ~ -65 dBFS
     const wob = 0.35 * a * a;
     const dipP = 0.12 * a * a;                       // nauhan irtoamisen todennäköisyys / heilahdus
     const kWow = 1 - Math.exp(-1 / (0.25 * sr)), kAm = 1 - Math.exp(-1 / (0.03 * sr));
