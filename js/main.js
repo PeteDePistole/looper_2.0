@@ -200,6 +200,7 @@ function buildUI() {
     else if (e.detail === 'busy') toast('wait', 'Edellinen nauhoitus sulkeutuu vielä', 'warn');
     else if (e.detail === 'maxlen') toast('latency', 'Enimmäispituus täyttyi, loop suljettiin', 'warn');
     else if (e.detail === 'speed') { toast('speed', 'Palauta master-nopeus 1× ennen nauhoitusta', 'warn'); if (master) master.nudge(); }
+    else if (e.detail === 'stretch') { toast('stretch', 'Palauta Stretcher 1×:aan ennen nauhoitusta', 'warn'); if (master) master.nudge(); }
   });
   setupKeyboard();
 }
@@ -269,7 +270,7 @@ function frame(now) {
   const st = lastState;
   if (st) {
     // edetyt näytteet edellisestä tilasta; master Smooth Speed hidastaa tai kääntää toiston
-    const el = (now - stateStamp) / 1000 * st.sr * (st.spd && !st.halted ? st.spd.now : 1);
+    const el = (now - stateStamp) / 1000 * st.sr * (st.spd && !st.halted ? (st.spd.pos != null ? st.spd.pos : st.spd.now) : 1);
     history.arr[history.idx] = st.inPeak;
     history.idx = (history.idx + 1) % history.arr.length;
     meterLevel = Math.max(st.inPeak, meterLevel * Math.pow(0.04, dt));

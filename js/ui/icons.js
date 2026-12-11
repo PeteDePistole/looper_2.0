@@ -31,6 +31,9 @@ export const icons = {
   // Tape: kasetti
   tape: s('<rect x="2.5" y="5.5" width="19" height="13" rx="2"/><circle cx="8" cy="11" r="2"/><circle cx="16" cy="11" r="2"/><path d="M10 11h4M6.5 18.5l1.5-3h8l1.5 3"/>'),
 
+  // Stretcher: nuolet ulospäin
+  stretch: s('<path d="M2.5 12h19M6 8.5 2.5 12 6 15.5M18 8.5l3.5 3.5-3.5 3.5M9.5 5v14M14.5 5v14"/>'),
+
   // raidan työkalut
   undo: s('<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>'),
   redo: s('<path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>'),

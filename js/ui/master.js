@@ -139,11 +139,30 @@ const tape = (engine) => bipolar(engine, {
   format: formatTape,
 });
 
+// --------------------------------------------------------------------- Stretcher
+// -1…1 → kerroin 4^x: vasen = hitaampi (¼×), keskellä ohi, oikea = nopeampi (4×).
+// Tempo muuttuu, sävelkorkeus pysyy (rakeinen aikavenytys äänimoottorissa).
+export function formatStretch(f) {
+  if (Math.abs(f - 1) < 0.005) return 'Ohi';
+  return f < 1 ? (1 / f).toFixed(2) + '× hitaampi' : f.toFixed(2) + '× nopeampi';
+}
+
+const stretcher = (engine) => bipolar(engine, {
+  key: 'stretch', min: -1, max: 1, rest: 0, detents: [-1, -0.5, 0, 0.5, 1], snap: 0.04,
+  ticks: ['¼×', '½×', '1×', '2×', '4×'],
+  name: 'Stretcher: vasen = hitaampi, keskellä ohi, oikea = nopeampi. Sävelkorkeus pysyy.',
+  restName: 'normaali tempo (1×)',
+  format: (x) => formatStretch(Math.pow(4, x)),
+  live: (st) => (st.spd && st.spd.str ? Math.log(st.spd.str) / Math.log(4) : 0),
+  needsLoop: true,
+});
+
 export const MODS = [
   { id: 'speed', icon: 'speed', name: 'Smooth Speed', create: smoothSpeed },
   { id: 'filter', icon: 'filter', name: 'Filter', create: filter },
   { id: 'dropper', icon: 'dropper', name: 'Dropper', create: dropper },
   { id: 'tape', icon: 'tape', name: 'Tape', create: tape },
+  { id: 'stretch', icon: 'stretch', name: 'Stretcher', create: stretcher },
 ];
 
 // ------------------------------------------------------------------ osio
