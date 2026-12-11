@@ -33,10 +33,24 @@ const HM = HIST - 1;
 
 const ST = { EMPTY: 0, REC: 1, CLOSING: 2, PLAY: 3, DUB: 4, STOP: 5 };
 const TRACK_PARAMS = new Set(['vol', 'pan', 'mute', 'solo', 'layers', 'sync', 'hold']);
-const GLOBAL_PARAMS = new Set(['monitor', 'inGain', 'latency', 'masterVol', 'speed', 'filter']);
+const GLOBAL_PARAMS = new Set(['monitor', 'inGain', 'latency', 'masterVol', 'speed', 'filter', 'dropper']);
 const MET_PARAMS = new Set(['on', 'bpm', 'beats', 'vol', 'countIn', 'quant', 'bars']);
 
 const mod = (a, n) => { const r = a % n; return r < 0 ? r + n : r; };
+
+// Master Dropper: kuvion tiheys (lohkoa per isku) määrän mukaan, jyrkän katkon häivytys ~1,5 ms.
+const DROP_SUBS = [1, 2, 4, 8, 16, 32];
+const DROP_K_FAST = 1 - Math.exp(-1 / (0.0015 * sampleRate));
+/** Kokonaisluvun sekoitus (toistuva kuvio: sama lohko → sama katko joka kierros). */
+function hash32(x) {
+  x = Math.imul(x ^ (x >>> 16), 0x7feb352d);
+  x = Math.imul(x ^ (x >>> 15), 0x846ca68b);
+  return (x ^ (x >>> 16)) >>> 0;
+}
+/** Kuvion lohkon j satunnaisluku i, [0, 1). */
+function dropU(j, sub, i) {
+  return hash32(j * 7919 + sub * 104729 + i * 15485863) / 4294967296;
+}
 
 // Master Filter: säätö -1…1 → rajataajuus. Sama kaava on käyttöliittymässä (js/ui/master.js).
 const FILTER_Q = 0.9;
@@ -97,6 +111,9 @@ class LooperProcessor extends AudioWorkletProcessor {
     this.fsL = new Float64Array(4); this.fsR = new Float64Array(4);
     this.fK = 1 - Math.exp(-1 / (0.02 * sampleRate));
     this.busL = new Float32Array(128); this.busR = new Float32Array(128);
+    // Master Dropper: dropper = -1…1 (negatiivinen = satunnainen, positiivinen = kuvio, 0 = ohi).
+    // dG = katkon vahvistus (1 = ääni kulkee). drop = meneillään oleva satunnainen katko.
+    this.dropper = 0; this.dG = 1; this.drop = null; this.dropNext = 0; this.rng = 0x9e3779b9;
     this.hist = new Float64Array(HIST);
     this.histC = new Float64Array(HIST).fill(-1);
     this.scratch = [0, 1].map(() => ({
@@ -136,7 +153,7 @@ class LooperProcessor extends AudioWorkletProcessor {
       case 'global':
         if (GLOBAL_PARAMS.has(d.key)) {
           const v = +d.value || 0;
-          this[d.key] = d.key === 'speed' ? Math.max(-2, Math.min(2, v)) : d.key === 'filter' ? Math.max(-1, Math.min(1, v)) : d.value;
+          this[d.key] = d.key === 'speed' ? Math.max(-2, Math.min(2, v)) : (d.key === 'filter' || d.key === 'dropper') ? Math.max(-1, Math.min(1, v)) : d.value;
         }
         break;
       case 'met': this.setMet(d.key, d.value, c); break;
@@ -741,6 +758,78 @@ class LooperProcessor extends AudioWorkletProcessor {
     this.vs = false;
   }
 
+  /** Satunnaisluku [0, 1) (xorshift32, ei muistinvarauksia äänisäikeessä). */
+  rand() {
+    let x = this.rng;
+    x ^= x << 13; x ^= x >>> 17; x ^= x << 5;
+    this.rng = x >>> 0;
+    return this.rng / 4294967296;
+  }
+
+  /**
+   * Master Dropper: lyhyitä hiljaisuuksia, kuin toisto takkuaisi. Katko on joskus pehmeä
+   * (hidas häivytys), joskus jyrkkä ja syvä.
+   *  - negatiivinen: satunnainen virta katkoja; määrä lisää tiheyttä ja lyhentää katkoja
+   *  - positiivinen: kuvio, joka on lukittu loopin iskuihin ja toistuu samana joka kierros
+   *    (kulkee nauhakellon mukana, joten se seuraa myös Smooth Speediä)
+   *  - ääripäissä katkot ovat niin tiheitä ja lyhyitä, että ääni murenee rakeiseksi
+   */
+  dropBus(bL, bR, c0, n) {
+    const d = this.dropper;
+    if (d === 0 && !this.drop && this.dG > 0.9999) { this.dG = 1; return; }
+    const a = d < 0 ? -d : d;
+    const kFast = DROP_K_FAST;
+    let g = this.dG;
+    const L = this.master;
+    if (d > 0 && L) {
+      // kuvio: loopissa nb iskua × sub lohkoa; jokaisen lohkon katko määräytyy sen numerosta
+      const sub = DROP_SUBS[Math.min(DROP_SUBS.length - 1, Math.floor(a * DROP_SUBS.length))];
+      const S = this.gridBeats() * sub, slot = L / S, p = 0.3 + 0.5 * a;
+      let lastJ = -1, hit = false, depth = 1, duty = 0.5, k = kFast;
+      for (let s = 0; s < n; s++) {
+        const x = mod((this.vs ? this.vArr[s] : c0 + s) - this.gridStart, L);
+        const j = Math.min(S - 1, Math.floor(x / slot));
+        if (j !== lastJ) {
+          lastJ = j;
+          hit = dropU(j, sub, 1) < p;
+          duty = 0.3 + 0.45 * dropU(j, sub, 2);
+          depth = dropU(j, sub, 3) < 0.5 + 0.5 * a ? 1 : 0.55 + 0.45 * dropU(j, sub, 4);   // syvenee määrän mukana
+          k = dropU(j, sub, 5) < 0.5 ? kFast : 1 - Math.exp(-1 / Math.max(48, 0.3 * duty * slot));   // pehmeä / jyrkkä
+        }
+        const inDrop = hit && x - j * slot < duty * slot;
+        g += ((inDrop ? 1 - depth : 1) - g) * k;
+        bL[s] *= g; bR[s] *= g;
+      }
+      this.drop = null;
+    } else {
+      // satunnainen virta (tai paluu ohitukseen, kun säädin on nollassa tai kuviossa ilman looppia)
+      for (let s = 0; s < n; s++) {
+        const c = c0 + s;
+        if (d < 0 && !this.drop && c >= this.dropNext) {
+          const dur = Math.max(32, sampleRate * (0.22 + (0.01 - 0.22) * a) * (0.4 + 1.2 * this.rand()));
+          const smooth = this.rand() < 0.5;
+          this.drop = {
+            end: c + dur,
+            depth: this.rand() < 0.45 + 0.5 * a ? 1 : 0.5 + 0.5 * this.rand(),   // syvenee määrän mukana
+            k: smooth ? 1 - Math.exp(-1 / Math.max(48, 0.3 * dur)) : kFast,
+          };
+          const rate = 0.7 * Math.pow(80, a);                       // katkoa sekunnissa (0,7…56)
+          const gap = -Math.log(1 - this.rand()) / rate * sampleRate;
+          this.dropNext = c + dur + Math.max(0.006 * sampleRate, gap);
+        }
+        const dr = this.drop;
+        let tgt = 1, k = this.dropRelK || kFast;
+        if (dr) {
+          tgt = 1 - dr.depth; k = dr.k;
+          if (c >= dr.end) { this.dropRelK = dr.k; this.drop = null; tgt = 1; }
+        }
+        g += (tgt - g) * k;
+        bL[s] *= g; bR[s] *= g;
+      }
+    }
+    this.dG = g;
+  }
+
   /**
    * Master Filter: low-pass ja high-pass sarjassa (2-napaiset tilamuuttujasuotimet,
    * lievä resonanssi). Keskellä molemmat ovat täysin auki, joten säätö kulkee nollan
@@ -923,6 +1012,7 @@ class LooperProcessor extends AudioWorkletProcessor {
       this.renderTrack(t, bL, bR, c0, n, anySolo, anyHold);
       this.writeTrack(t, iL, iR, c0, n);
     }
+    this.dropBus(bL, bR, c0, n);     // ennen suodinta: suodin pehmentää jyrkät katkot
     this.filterBus(bL, bR, n);
     for (let s = 0; s < n; s++) { oL[s] += bL[s]; oR[s] += bR[s]; }
 

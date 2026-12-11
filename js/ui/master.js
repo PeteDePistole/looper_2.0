@@ -107,9 +107,26 @@ const filter = (engine) => bipolar(engine, {
   format: formatFilter,
 });
 
+// ----------------------------------------------------------------------- Dropper
+// -1…1: vasen = satunnaisia katkoja, keskellä ohi, oikea = loopin tahtiin toistuva kuvio.
+// Mitä kauemmas keskeltä, sitä tiheämpiä ja lyhyempiä katkoja; ääripäissä ääni murenee.
+export function formatDropper(d) {
+  if (Math.abs(d) < 0.005) return 'Ohi';
+  return (d < 0 ? 'Satunnainen ' : 'Kuvio ') + Math.round(Math.abs(d) * 100) + ' %';
+}
+
+const dropper = (engine) => bipolar(engine, {
+  key: 'dropper', min: -1, max: 1, rest: 0, detents: [0], snap: 0.04,
+  ticks: ['Satunnainen', '', '0', '', 'Kuvio'],
+  name: 'Dropper: vasen = satunnaisia katkoja, keskellä ohi, oikea = toistuva kuvio. Reunoilla ääni murenee.',
+  restName: 'katkot pois',
+  format: formatDropper,
+});
+
 export const MODS = [
   { id: 'speed', icon: 'speed', name: 'Smooth Speed', create: smoothSpeed },
   { id: 'filter', icon: 'filter', name: 'Filter', create: filter },
+  { id: 'dropper', icon: 'dropper', name: 'Dropper', create: dropper },
 ];
 
 // ------------------------------------------------------------------ osio

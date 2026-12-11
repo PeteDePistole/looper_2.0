@@ -25,6 +25,9 @@ export const icons = {
   // Filter: kaksi suodinkäyrää (low-pass vasemmalla, high-pass oikealla)
   filter: s('<path d="M2.5 9h4.5c2.2 0 2.8 1.5 3.6 4.5S12 19 13.5 19"/><path d="M21.5 9H17c-2.2 0-2.8 1.5-3.6 4.5"/><path d="M2.5 19h19" opacity=".35"/>'),
 
+  // Dropper: aalto, josta puuttuu paloja
+  dropper: s('<path d="M2.5 12c.9-3.5 2.1-3.5 3 0"/><path d="M9 12c.9 3.5 2.1 3.5 3 0"/><path d="M15.5 12c.9-3.5 2.1-3.5 3 0"/><path d="M6.5 12h1.5M13 12h1.5M19.5 12h2" opacity=".35"/>'),
+
   // raidan työkalut
   undo: s('<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>'),
   redo: s('<path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>'),
