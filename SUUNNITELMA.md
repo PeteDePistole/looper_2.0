@@ -74,7 +74,7 @@ Ensin rakennetaan **modifierikehys** (Mod A/B-paikat, Ramp, Normal/Additive-tila
 ### Modifierien säännöt (päätetty 11.12.2026)
 
 - **Ensin kaikki modifierit master-tasolle.** Ne vaikuttavat kaikkiin raitoihin yhtä aikaa, joten loopit pysyvät tahdissa. Master-modifierit ovat omana osionaan **loopin 1 yläpuolella**.
-- Master-tasolla voi olla **2 modifieria yhtä aikaa** (paikat A ja B).
+- Master-tasolla voi olla **4 modifieria yhtä aikaa** (muutettu 11.12.2026, aiemmin 2).
 - Osa modifiereista on aina vain master-tasolla, esim. **Smooth Speed**, koska raitakohtainen nopeus veisi loopit pois tahdista.
 - **Raitakohtaiset modifierit lisätään myöhemmin** (2 per loop).
 - Uusi master-modifier lisätään `MODS`-listaan tiedostossa `js/ui/master.js` ja äänimoottoriin.

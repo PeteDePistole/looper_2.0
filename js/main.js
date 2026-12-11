@@ -183,7 +183,7 @@ function buildUI() {
   master = new MasterView(engine, {
     active: settings.mMods,
     onChange: (ids) => { settings.mMods = ids; saveSettings(); },
-    onFull: () => toast('alert', 'Enintään 2 modifieria – kytke ensin toinen pois', 'warn'),
+    onFull: () => toast('alert', 'Enintään 4 modifieria – kytke ensin jokin pois', 'warn'),
   });
   document.getElementById('master-slot').replaceWith(master.el);
 

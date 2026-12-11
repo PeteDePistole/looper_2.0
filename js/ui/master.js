@@ -2,12 +2,12 @@
 // joten loopit pysyvät tahdissa keskenään.
 //
 // Rakenne: ylärivillä kaikkien modifierien napit, joista enintään MAX_ACTIVE voi olla
-// päällä yhtä aikaa (paikat A ja B). Jokainen päällä oleva modifier saa oman säätörivinsä.
+// päällä yhtä aikaa. Jokainen päällä oleva modifier saa oman säätörivinsä.
 // Uusi modifier lisätään MODS-listaan: { id, icon, name, create(engine) → ohjain }.
 // Ohjain: { el, value, off(), update(st, ready) }, missä off() palauttaa ohituksen.
 import { icons } from './icons.js';
 
-export const MAX_ACTIVE = 2;
+export const MAX_ACTIVE = 4;
 
 // ------------------------------------------------------------ kaksisuuntainen liuku
 /**
@@ -207,7 +207,7 @@ export class MasterView {
 
   isOn(id) { return this.active.some((a) => a.mod.id === id); }
 
-  /** Modifier päälle/pois. Jo kaksi päällä: uusi ei mahdu, osio hytkähtää. */
+  /** Modifier päälle/pois. Jo MAX_ACTIVE päällä: uusi ei mahdu, osio hytkähtää. */
   toggle(id, save) {
     const mod = MODS.find((m) => m.id === id);
     if (!mod) return;
