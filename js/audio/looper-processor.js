@@ -54,7 +54,7 @@ function dropU(j, sub, i) {
 
 // Master Tape: viivelinjan koko (2^n) ja huojunnan / värinän suurin poikkeama sekunteina.
 const TAPE_BUF = 4096;
-const TAPE_WOW = 0.005, TAPE_FLUTTER = 0.0005;
+const TAPE_WOW = 0.009, TAPE_FLUTTER = 0.0009;
 
 // Master Filter: säätö -1…1 → rajataajuus. Sama kaava on käyttöliittymässä (js/ui/master.js).
 const FILTER_Q = 0.9;
@@ -785,11 +785,11 @@ class LooperProcessor extends AudioWorkletProcessor {
    * Master Tape: kulunut nauhuri. Kaikki häiriöt kasvavat määrän mukana:
    *  - huojunta (wow): hidas sävelkorkeuden heilunta, siniaalto + satunnainen liukuma
    *  - värinä (flutter): nopea, pieni sävelkorkeuden väreily
-   *  - diskantin katoaminen (low-pass 16 kHz → 3,2 kHz) ja saturaatio
+   *  - diskantin katoaminen (low-pass 16 kHz → 2,4 kHz) ja saturaatio
    *  - tason heittely ja suuremmilla arvoilla nauhan irtoamisen kaltaiset notkahdukset
    *  - kohina (vain kun loopit soivat)
    * Huojunta ja värinä tehdään moduloidulla viivelinjalla; viive on 0 ms ehjällä ja
-   * enintään ~6 ms täysillä, joten ajoitus ei käytännössä muutu.
+   * enintään ~10 ms täysillä, joten ajoitus ei käytännössä muutu.
    */
   tapeBus(bL, bR, n) {
     const tgt = this.tape;
@@ -803,14 +803,14 @@ class LooperProcessor extends AudioWorkletProcessor {
     a += (tgt - a) * (1 - Math.pow(1 - this.fK, n));
     if (Math.abs(tgt - a) < 1e-4) a = tgt;
     this.tNow = a;
-    const wowD = TAPE_WOW * sr * Math.pow(a, 1.3);
-    const flD = TAPE_FLUTTER * sr * Math.pow(a, 1.5);
+    const wowD = TAPE_WOW * sr * Math.pow(a, 1.1);
+    const flD = TAPE_FLUTTER * sr * Math.pow(a, 1.2);
     const D0 = wowD + flD + 2;
-    const drive = 1 + 2.5 * a;
-    const lpK = 1 - Math.exp(-TAU * 16000 * Math.pow(3200 / 16000, a) / sr);
+    const drive = 1 + 3.5 * a;
+    const lpK = 1 - Math.exp(-TAU * 16000 * Math.pow(2400 / 16000, a) / sr);
     const hissAmp = this.master && !this.halted ? 0.0015 * a * a : 0;   // kohina hillitty: täysillä ~ -65 dBFS
-    const wob = 0.35 * a * a;
-    const dipP = 0.12 * a * a;                       // nauhan irtoamisen todennäköisyys / heilahdus
+    const wob = 0.5 * Math.pow(a, 1.5);
+    const dipP = 0.22 * Math.pow(a, 1.5);            // nauhan irtoamisen todennäköisyys / heilahdus
     const kWow = 1 - Math.exp(-1 / (0.25 * sr)), kAm = 1 - Math.exp(-1 / (0.03 * sr));
     const wInc = TAU * 0.6 / sr, fInc = TAU * 8.7 / sr, f2Inc = TAU * 13.1 / sr;
     const bfL = this.tBufL, bfR = this.tBufR;
