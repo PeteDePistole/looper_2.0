@@ -1,5 +1,5 @@
 // Service worker: verkko ensin, välimuisti varalla → toimii offline ja päivittyy heti.
-const CACHE = 'loopper-v53';
+const CACHE = 'loopper-v55';
 const SHELL = [
   './',
   './index.html',
