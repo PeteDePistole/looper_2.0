@@ -1,5 +1,5 @@
 /*
- * Loopper – äänimoottori (AudioWorklet, äänisäie).
+ * Groundhog, The Looper – äänimoottori (AudioWorklet, äänisäie).
  *
  * Aikakäsitteet:
  *  - kello c = currentFrame + näyte lohkossa. Toisto lasketaan kellosta.

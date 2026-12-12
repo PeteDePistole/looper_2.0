@@ -1,4 +1,4 @@
-# Loopper – 8-raitainen looper (työnimi)
+# Groundhog, The Looper – 8-raitainen looper (aiempi työnimi Loopper)
 
 Blooper-henkinen 8-raitainen looper taitettavan iPhonen isolle sisänäytölle. Syntikka kytkeytyy USB-C:llä suoraan puhelimeen (ääni USB:n kautta), kaikki kuunnellaan puhelimen kautta, ohjaus kosketusnäytöltä.
 

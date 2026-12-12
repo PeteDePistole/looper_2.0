@@ -1,4 +1,4 @@
-/* Loopper – hillitty, tarkka, skandinaavinen. Ei näkyvää tekstiä: kuvakkeet ja luvut. */
+/* Groundhog, The Looper – hillitty, tarkka, skandinaavinen. Ei näkyvää tekstiä: kuvakkeet ja luvut. */
 
 :root {
   --bg: #f4f3f0;
@@ -179,8 +179,8 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; width: 100%; }
   min-width: 0; min-height: 52px; padding-bottom: 10px;
   border-bottom: 1px solid var(--line);
 }
-.logo { display: block; color: var(--ink); line-height: 0; }
-.logo svg { display: block; height: 18px; width: auto; }
+.logo { display: block; line-height: 0; }
+.logo img { display: block; height: 34px; width: auto; }
 .tb-group { display: flex; align-items: center; gap: 10px; }
 .tb-ico { font-size: 18px; color: var(--muted); display: grid; }
 
@@ -593,7 +593,4 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius
 .cal-row { flex-wrap: nowrap; gap: 14px; }
 .cal-row .btn { flex: none; }
 .cal-row .hint { margin: 0; flex: 1; min-width: 0; }
-.splash-logo { display: block; color: var(--ink); line-height: 0; }
-.splash-logo svg { display: block; width: min(200px, 50vw); height: auto; }
-.logo-mark .lm-acc { stroke: var(--rec); }
-.logo-mark .lm-dot { fill: var(--rec); stroke: none; }
+.splash-mascot { display: block; width: min(240px, 60vw); height: auto; }

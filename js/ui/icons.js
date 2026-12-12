@@ -5,8 +5,6 @@ const s = (body) =>
 const fill = 'fill="currentColor" stroke="none"';
 
 export const icons = {
-  // Sanamerkki LOOP!: väri seuraa teemaa (currentColor), aksentti CSS:stä (--rec)
-  logo: '<svg class="logo-mark" viewBox="46 188 498 136" role="img" aria-label="Loopper"><g fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"><path d="M66 208V304H114"/><circle cx="198" cy="256" r="48"/><circle cx="336" cy="256" r="48"/><path d="M426 304V208H452a30 30 0 0 1 0 60H426"/><path class="lm-acc" d="M522 208V272"/><circle class="lm-dot" cx="522" cy="302" r="12.4"/><circle class="lm-dot" cx="369.9" cy="222.1" r="12.4"/></g></svg>',
 
   // kuljetus ja tilat
   rec: s(`<circle cx="12" cy="12" r="6.5" ${fill}/>`),

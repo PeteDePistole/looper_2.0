@@ -1,4 +1,4 @@
-# Loopper V1
+# Groundhog, The Looper
 
 Kaksiraitainen looper syntikoille. Toimii PWA:na iPhonessa, ilman riippuvuuksia ja ilman build-vaihetta. Raitamäärä on yksi vakio (`NUM_TRACKS` tiedostossa `js/audio/engine.js`), joten raitoja voi lisätä myöhemmin.
 
@@ -18,7 +18,7 @@ iOS vaatii HTTPS:n sekä mikrofonin että PWA-asennuksen takia, joten localhost 
 
 1. Vie kansio mihin tahansa staattiseen HTTPS-palveluun (esim. GitHub Pages, Netlify tai Cloudflare Pages). Mukaan tarvitaan `index.html`, `manifest.webmanifest`, `sw.js`, `css/`, `js/` ja `icons/`.
 2. Avaa osoite iPhonen Safarissa → Jaa → **Lisää Koti-valikkoon**.
-3. Kytke syntikka USB-C:llä, avaa Loopper ja paina **Käynnistä**. Salli mikrofoni: iOS näkee USB-syntikan äänilähteenä.
+3. Kytke syntikka USB-C:llä, avaa Groundhog, The Looper ja paina **Käynnistä**. Salli mikrofoni: iOS näkee USB-syntikan äänilähteenä.
 4. Avaa Asetukset → **Kalibroi latenssi** ja soita lyhyt nuotti jokaisen korkean naksun kohdalla.
 
 ## Käyttö

@@ -1,4 +1,4 @@
-// Loopper – sovelluksen käynnistys ja käyttöliittymän kokoaminen.
+// Groundhog, The Looper – sovelluksen käynnistys ja käyttöliittymän kokoaminen.
 // Käyttöliittymä ei näytä tekstiä: kaikki on kuvakkeita. Nimet ovat aria-label/title-attribuuteissa.
 import { Engine, ST, MAX_TRACKS } from './audio/engine.js';
 import { TrackView } from './ui/track.js';
@@ -132,7 +132,7 @@ function ib(cls, name, iconName) {
 function buildUI() {
   const top = document.getElementById('topbar');
   top.innerHTML = `
-    <span class="logo" title="Loopper">${icons.logo}</span>
+    <span class="logo" title="Groundhog, The Looper"><img src="icons/mascot.png" width="512" height="468" alt="Groundhog, The Looper"></span>
     <div class="tb-group" title="Sisääntulo">
       ${ib('icon-btn in-btn', 'Äänitulo: valitse laite', 'input')}
       <div class="meter" aria-label="Sisääntulon taso"><i></i></div>
@@ -909,8 +909,8 @@ function openExport() {
       const stamp = new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', '');
       const bits = settings.wavBits === 24 ? 24 : 32;
       files = {
-        mix: [new File([encodeWav(r.mix, data.sr, bits)], `loopper_${stamp}_mix.wav`, { type: 'audio/wav' })],
-        stems: r.stems.map((s) => new File([encodeWav([s.l, s.r], data.sr, bits)], `loopper_${stamp}_${s.i + 1}.wav`, { type: 'audio/wav' })),
+        mix: [new File([encodeWav(r.mix, data.sr, bits)], `groundhog_${stamp}_mix.wav`, { type: 'audio/wav' })],
+        stems: r.stems.map((s) => new File([encodeWav([s.l, s.r], data.sr, bits)], `groundhog_${stamp}_${s.i + 1}.wav`, { type: 'audio/wav' })),
       };
       return files;
     };
@@ -954,7 +954,7 @@ function openExport() {
         files = null;
         buttons.replaceChildren(exportBtn('mix', 'mix', 'Miksaus'), exportBtn('stems', 'stems', 'Raidat erikseen'));
       }),
-      h('p', { class: 'hint' }, `32-bit float on häviötön: tiedosto on täsmälleen sitä, mitä Loopper nauhoitti. 24-bit sopii, jos vastaanottava sovellus ei avaa float-tiedostoja. Näytetaajuus ${engine.sampleRate / 1000} kHz.`),
+      h('p', { class: 'hint' }, `32-bit float on häviötön: tiedosto on täsmälleen sitä, mitä Groundhog, The Looper nauhoitti. 24-bit sopii, jos vastaanottava sovellus ei avaa float-tiedostoja. Näytetaajuus ${engine.sampleRate / 1000} kHz.`),
     );
   });
 }
@@ -962,7 +962,7 @@ function openExport() {
 async function shareFiles(files) {
   try {
     if (navigator.canShare && navigator.canShare({ files })) {
-      await navigator.share({ files, title: 'Loopper' });
+      await navigator.share({ files, title: 'Groundhog, The Looper' });
       return;
     }
   } catch (e) {
