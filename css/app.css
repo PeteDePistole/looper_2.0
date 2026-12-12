@@ -417,9 +417,9 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius
 .m-slot.rest .m-value { color: var(--muted); }
 .m-slot.neg .m-value { color: var(--dub); }
 
-/* lisävalinta säätimen alla (esim. Speedin portaat) */
+/* lisävalinta otsikossa ikonin vieressä (esim. Speedin portaat) */
 .m-opt {
-  display: inline-flex; align-items: center; gap: 6px; margin: 6px 0 0 4px; padding: 4px 8px 4px 4px;
+  display: inline-flex; align-items: center; gap: 6px; margin: -4px 0 -4px 2px; padding: 4px 6px; white-space: nowrap; flex: none;
   border: 0; border-radius: var(--r); background: transparent; color: var(--muted);
   font: inherit; font-size: 12px;
 }
@@ -440,7 +440,8 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius
   .m-slot-body { grid-area: body; padding: 0 8px 6px; }
   .m-value { font-size: 13px; padding: 4px; }
   .spd-ticks { font-size: 9px; margin: 0 4px; }
-  .m-opt { margin-left: 0; }
+  .m-opt { font-size: 11px; gap: 5px; padding: 4px; }
+  .m-opt-long { display: none; }   /* kapealla vain "5 BPM" */
   #topbar { gap: 14px; }
   .track {
     grid-template-columns: minmax(0, 1fr);

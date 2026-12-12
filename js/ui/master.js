@@ -117,7 +117,8 @@ const speed = (engine) => {
   });
   const opt = document.createElement('button');
   opt.className = 'm-opt';
-  opt.innerHTML = `<span class="m-opt-box" aria-hidden="true"></span>Portaat ${SPEED_STEP_BPM} BPM`;
+  opt.innerHTML = `<span class="m-opt-box" aria-hidden="true"></span><span><span class="m-opt-long">Portaat </span>${SPEED_STEP_BPM} BPM</span>`;
+  opt.setAttribute("aria-label", `Portaat ${SPEED_STEP_BPM} BPM`);
   opt.title = `Nopeus muuttuu ${SPEED_STEP_BPM} BPM:n askelin`;
   const show = () => { opt.classList.toggle('on', steps); opt.setAttribute('aria-pressed', String(steps)); };
   opt.addEventListener('click', () => {
@@ -127,7 +128,7 @@ const speed = (engine) => {
     ctl.requantize();
   });
   show();
-  ctl.el.append(opt);
+  ctl.opt = opt;   // näytetään otsikossa ikonin vieressä
   return ctl;
 };
 
@@ -157,7 +158,7 @@ const filter = (engine) => bipolar(engine, {
 // Mitä kauemmas keskeltä, sitä tiheämpiä ja lyhyempiä katkoja; ääripäissä ääni murenee.
 export function formatDropper(d) {
   if (Math.abs(d) < 0.005) return 'Ohi';
-  return (d < 0 ? 'Satunnainen ' : 'Kuvio ') + Math.round(Math.abs(d) * 100) + ' %';
+  return Math.round(Math.abs(d) * 100) + ' %';   // tila (satunnainen / kuvio) näkyy asteikossa
 }
 
 const dropper = (engine) => bipolar(engine, {
@@ -274,6 +275,7 @@ export class MasterView {
       const head = document.createElement('div');
       head.className = 'm-slot-head';
       head.innerHTML = `<span class="m-slot-ico">${icons[mod.icon]}</span><span class="m-slot-name">${mod.name}</span>`;
+      if (ctl.opt) head.append(ctl.opt);
       const body = document.createElement('div');
       body.className = 'm-slot-body';
       body.append(ctl.el);
