@@ -224,7 +224,7 @@ export class MasterView {
     el.setAttribute('aria-label', 'Master-modifierit: vaikuttavat kaikkiin raitoihin');
     el.innerHTML = `
       <div class="m-bar">
-        <span class="m-ico" title="Master: vaikuttaa kaikkiin raitoihin" aria-hidden="true">${icons.master}</span>
+        <span class="m-ico" title="Master-modifierit: vaikuttavat kaikkiin raitoihin" aria-hidden="true">${icons.master}</span>
         <div class="m-chips" role="group" aria-label="Valitse enintään ${MAX_ACTIVE} modifieria"></div>
         <span class="m-count" aria-hidden="true"></span>
       </div>

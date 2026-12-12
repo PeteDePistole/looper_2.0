@@ -74,7 +74,8 @@ export const icons = {
   metronome: s('<path d="M9 3.5h6l3.5 17h-13z"/><path d="M12 16l5-8.5"/><path d="M7.5 15.5h9"/>'),
   refresh: s('<path d="M20 11a8 8 0 0 0-14.3-4.5L4 8.5"/><path d="M4 3.5v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4.5l1.7-2"/><path d="M20 20.5v-5h-5"/>'),
   gain: s('<path d="M4 18h16"/><path d="M6 18v-3M10 18v-6M14 18v-9M18 18v-12"/>'),
-  master: s('<path d="M4 9.5h3l4.5-4v13l-4.5-4H4z"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>'),
+  // master-modifierit: kolme mikserin liukusäädintä eri asennoissa
+  master: s('<path d="M6 4v8M6 16v4M12 4v2M12 10v10M18 4v10M18 18v2"/><circle cx="6" cy="14" r="2"/><circle cx="12" cy="8" r="2"/><circle cx="18" cy="16" r="2"/>'),
   mix: s('<path d="M3 12h2l2-5 3 10 3-12 3 9 2-2h3"/>'),
   stems: s('<path d="M3 7h3l2-2.5 2 5 2-3 2 1.5h7"/><path d="M3 17h3l2-2.5 2 5 2-3 2 1.5h7" opacity=".6"/>'),
   alert: s('<path d="M12 4l9 16H3z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.3" r=".6" fill="currentColor"/>'),
